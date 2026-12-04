@@ -1,0 +1,51 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+    <Package Name="archive-buffer" Manufacturer="archive-buffer" Version="$(AbufVersion)"
+             UpgradeCode="bfb21504-feb9-43a8-ad48-a23966dc0455" Scope="perUserOrMachine"
+             InstallerVersion="500" Language="1033">
+        <MediaTemplate EmbedCab="yes" />
+        <Property Id="INSTALLFOLDER" Secure="yes" />
+        <Property Id="ADD_TO_PATH" Value="1" Secure="yes" />
+
+        <!-- MSI redirects this standard directory to the user's Programs folder in per-user installs. -->
+        <StandardDirectory Id="ProgramFiles64Folder">
+            <Directory Id="INSTALLFOLDER" Name="ABUF" />
+        </StandardDirectory>
+
+        <Feature Id="Application" Title="archive-buffer" Level="1">
+            <Component Directory="INSTALLFOLDER">
+                <File Source="$(ReleaseDir)\abuf.exe" />
+            </Component>
+            <Component Directory="INSTALLFOLDER">
+                <File Source="$(ReleaseDir)\LICENSE" />
+            </Component>
+            <Files Directory="INSTALLFOLDER" Include="$(VendorDir)\*" />
+            <ComponentRef Id="UserPath" />
+            <ComponentRef Id="MachinePath" />
+        </Feature>
+
+        <!-- A non-transitive component keeps the initial PATH choice during repair and removal. -->
+        <Component Id="UserPath" Directory="INSTALLFOLDER" Condition='NOT Installed AND NOT ALLUSERS AND ADD_TO_PATH = "1"'>
+            <RegistryValue Root="HKCU" Key="Software\archive-buffer" Name="PathFolder"
+                           Type="string" Value="[INSTALLFOLDER]" KeyPath="yes" />
+            <Environment Id="UserPathEntry" Name="Path" Action="set" Part="last" Value="[INSTALLFOLDER]" />
+        </Component>
+        <Component Id="MachinePath" Directory="INSTALLFOLDER" Condition='NOT Installed AND ALLUSERS = 1 AND ADD_TO_PATH = "1"'>
+            <RegistryValue Root="HKMU" Key="Software\archive-buffer" Name="PathFolder"
+                           Type="string" Value="[INSTALLFOLDER]" KeyPath="yes" />
+            <Environment Id="MachinePathEntry" Name="Path" Action="set" Part="last" System="yes" Value="[INSTALLFOLDER]" />
+        </Component>
+
+        <!-- Recover the exact PATH entry for maintenance when a custom installation directory was used. -->
+        <Property Id="STORED_USER_FOLDER">
+            <RegistrySearch Id="FindUserFolder" Root="HKCU" Key="Software\archive-buffer" Name="PathFolder" Type="raw" />
+        </Property>
+        <Property Id="STORED_MACHINE_FOLDER">
+            <RegistrySearch Id="FindMachineFolder" Root="HKLM" Key="Software\archive-buffer" Name="PathFolder" Type="raw" />
+        </Property>
+        <SetProperty Id="INSTALLFOLDER" Action="RestoreUserFolder" Value="[STORED_USER_FOLDER]" Before="CostFinalize"
+                     Condition="Installed AND NOT ALLUSERS AND STORED_USER_FOLDER" />
+        <SetProperty Id="INSTALLFOLDER" Action="RestoreMachineFolder" Value="[STORED_MACHINE_FOLDER]" Before="CostFinalize"
+                     Condition="Installed AND ALLUSERS = 1 AND STORED_MACHINE_FOLDER" />
+        <UIRef Id="AbufUI" />
+    </Package>
+</Wix>

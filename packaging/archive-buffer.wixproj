@@ -1,0 +1,37 @@
+<Project Sdk="WixToolset.Sdk/7.0.1">
+    <PropertyGroup>
+        <InstallerPlatform>x64</InstallerPlatform>
+        <Cultures>en-US</Cultures>
+        <ProjectRoot>$(MSBuildProjectDirectory)\..</ProjectRoot>
+        <CargoTargetDir>$(ProjectRoot)\target</CargoTargetDir>
+        <CargoTarget>x86_64-pc-windows-msvc</CargoTarget>
+        <OutputPath>$(CargoTargetDir)\msi\</OutputPath>
+        <AcceptEula>wix7</AcceptEula>
+    </PropertyGroup>
+    <ItemGroup>
+        <PackageReference Include="WixToolset.UI.wixext" Version="7.0.1" />
+        <Content Include="$(ProjectRoot)\Cargo.toml;$(ProjectRoot)\LICENSE;$(ProjectRoot)\vendor\7zip-x64\*" />
+    </ItemGroup>
+
+    <Target Name="SetInstallerName" BeforeTargets="AssignTargetPaths">
+        <Exec WorkingDirectory="$(ProjectRoot)" Command="cargo pkgid --locked --package archive-buffer"
+            ConsoleToMSBuild="true" StandardOutputImportance="Low">
+            <Output TaskParameter="ConsoleOutput" PropertyName="CargoPackageId" />
+        </Exec>
+        <PropertyGroup>
+            <!-- Cargo package IDs end in #version or #name@version. -->
+            <AbufVersion>$([System.Text.RegularExpressions.Regex]::Replace('$(CargoPackageId)', '^.*[#@]', ''))</AbufVersion>
+            <TargetName>abuf-$(AbufVersion)-$(InstallerPlatform)</TargetName>
+            <TargetFileName>$(TargetName)$(TargetExt)</TargetFileName>
+            <TargetPdbFileName>$(TargetName).wixpdb</TargetPdbFileName>
+        </PropertyGroup>
+    </Target>
+
+    <Target Name="BuildCargoPayload" BeforeTargets="CoreCompile" DependsOnTargets="SetInstallerName">
+        <Exec WorkingDirectory="$(ProjectRoot)"
+            Command="cargo build --locked --release --bin abuf --target $(CargoTarget) --target-dir &quot;$(CargoTargetDir)&quot;" />
+        <PropertyGroup>
+            <DefineConstants>$(DefineConstants);AbufVersion=$(AbufVersion);ReleaseDir=$(CargoTargetDir)\$(CargoTarget)\release;VendorDir=$(ProjectRoot)\vendor\7zip-x64</DefineConstants>
+        </PropertyGroup>
+    </Target>
+</Project>

@@ -1,0 +1,19 @@
+use std::path::PathBuf;
+
+use crate::i18n::tr;
+use clap::Parser;
+use clap_i18n_richformatter::clap_i18n;
+
+#[derive(Parser)]
+#[clap_i18n]
+#[command(name = env!("CARGO_BIN_NAME"), version, about = tr!("about"))]
+pub struct Args {
+    #[arg(help = tr!("input"))]
+    pub input: PathBuf,
+    #[arg(short, long = "volume", value_name = "FILE", help = tr!("volume"))]
+    pub volumes: Vec<PathBuf>,
+    #[arg(short, long, allow_hyphen_values = true, help = tr!("password"))]
+    pub password: Option<String>,
+    #[arg(short, long, value_name = "DIRECTORY", help = tr!("output"))]
+    pub output: Option<PathBuf>,
+}

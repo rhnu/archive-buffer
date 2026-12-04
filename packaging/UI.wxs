@@ -1,0 +1,120 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+    <Fragment>
+        <!-- ProgramFiles64Folder is redirected if MSI first costs a per-user install. -->
+        <Property Id="ABUF_PROGRAMFILES64">
+            <RegistrySearch Id="FindProgramFiles64" Root="HKLM" Key="SOFTWARE\Microsoft\Windows\CurrentVersion"
+                            Name="ProgramFilesDir" Type="raw" Bitness="always64" />
+        </Property>
+
+        <UI Id="AbufUI">
+            <TextStyle Id="WixUI_Font_Normal" FaceName="Tahoma" Size="8" />
+            <TextStyle Id="WixUI_Font_Bigger" FaceName="Tahoma" Size="12" />
+            <TextStyle Id="WixUI_Font_Title" FaceName="Tahoma" Size="9" Bold="yes" />
+            <Property Id="DefaultUIFont" Value="WixUI_Font_Normal" />
+            <Property Id="WIXUI_INSTALLDIR" Value="INSTALLFOLDER" />
+            <Property Id="ARPNOMODIFY" Value="1" />
+            <Property Id="AbufScope" Value="User" />
+
+            <DialogRef Id="BrowseDlg" />
+            <DialogRef Id="DiskCostDlg" />
+            <DialogRef Id="ErrorDlg" />
+            <DialogRef Id="FatalError" />
+            <DialogRef Id="FilesInUse" />
+            <DialogRef Id="MsiRMFilesInUse" />
+            <DialogRef Id="PrepareDlg" />
+            <DialogRef Id="ProgressDlg" />
+            <DialogRef Id="ResumeDlg" />
+            <DialogRef Id="UserExit" />
+
+            <Dialog Id="AbufScopeDlg" Width="370" Height="270" Title="!(loc.InstallScopeDlg_Title)">
+                <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="!(loc.WixUINext)" />
+                <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="!(loc.WixUIBack)" />
+                <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="!(loc.WixUICancel)">
+                    <Publish Event="SpawnDialog" Value="CancelDlg" />
+                </Control>
+
+                <Control Id="Title" Type="Text" X="15" Y="6" Width="200" Height="15" Transparent="yes" NoPrefix="yes" Text="!(loc.InstallScopeDlgTitle)" />
+                <Control Id="Description" Type="Text" X="25" Y="23" Width="280" Height="15" Transparent="yes" NoPrefix="yes" Text="Choose who can use [ProductName] on this computer." />
+                <Control Id="BannerBitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="no" Text="!(loc.InstallScopeDlgBannerBitmap)" />
+                <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="373" Height="0" />
+                <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="373" Height="0" />
+
+                <Control Id="Scope" Type="RadioButtonGroup" X="20" Y="60" Width="330" Height="100" Property="AbufScope">
+                    <RadioButtonGroup Property="AbufScope">
+                        <RadioButton Value="User" X="0" Y="0" Width="320" Height="16" Text="Install &amp;just for me" />
+                        <RadioButton Value="Machine" X="0" Y="50" Width="320" Height="16" Text="Install for &amp;all users" />
+                    </RadioButtonGroup>
+                </Control>
+                <Control Id="MachineDescription" Type="Text" X="33" Y="126" Width="307" Height="20" Text="Administrator approval is required." />
+            </Dialog>
+
+            <Dialog Id="AbufDirectoryDlg" Width="370" Height="270" Title="!(loc.InstallDirDlg_Title)">
+                <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="!(loc.WixUINext)" />
+                <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="!(loc.WixUIBack)" />
+                <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="!(loc.WixUICancel)">
+                    <Publish Event="SpawnDialog" Value="CancelDlg" />
+                </Control>
+
+                <Control Id="Title" Type="Text" X="15" Y="6" Width="200" Height="15" Transparent="yes" NoPrefix="yes" Text="!(loc.InstallDirDlgTitle)" />
+                <Control Id="Description" Type="Text" X="25" Y="23" Width="280" Height="15" Transparent="yes" NoPrefix="yes" Text="Choose where to install [ProductName]." />
+                <Control Id="BannerBitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="no" Text="!(loc.InstallDirDlgBannerBitmap)" />
+                <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="373" Height="0" />
+                <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="373" Height="0" />
+
+                <Control Id="FolderLabel" Type="Text" X="20" Y="68" Width="320" Height="12" TabSkip="no" Text="Installation &amp;folder" />
+                <Control Id="Folder" Type="PathEdit" X="20" Y="84" Width="250" Height="18" Property="WIXUI_INSTALLDIR" Indirect="yes" />
+                <Control Id="Browse" Type="PushButton" X="282" Y="84" Width="58" Height="18" Text="&amp;Browse..." />
+                <Control Id="AddToPath" Type="CheckBox" X="20" Y="120" Width="320" Height="18" Property="AbufPathChecked" CheckBoxValue="1" Text="[AbufPathLabel]" />
+            </Dialog>
+
+            <!-- Keep the initial target from costing, including an INSTALLFOLDER supplied on the command line. -->
+            <Publish Dialog="WelcomeDlg" Control="Next" Property="AbufPathChecked" Value="1" Order="2" Condition="NOT Installed AND NOT AbufUserFolder AND NOT AbufMachineFolder AND ADD_TO_PATH = 1" />
+            <Publish Dialog="WelcomeDlg" Control="Next" Property="AbufScope" Value="Machine" Order="3" Condition="NOT Installed AND NOT AbufUserFolder AND NOT AbufMachineFolder AND ALLUSERS" />
+            <Publish Dialog="WelcomeDlg" Control="Next" Property="AbufUserFolder" Value="[INSTALLFOLDER]" Order="4" Condition="NOT Installed AND NOT AbufUserFolder AND NOT ALLUSERS" />
+            <Publish Dialog="WelcomeDlg" Control="Next" Property="AbufMachineFolder" Value="[INSTALLFOLDER]" Order="5" Condition="NOT Installed AND NOT AbufMachineFolder AND ALLUSERS" />
+            <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="AbufScopeDlg" Order="7" Condition="NOT Installed" />
+            <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="VerifyReadyDlg" Order="8" Condition="Installed AND PATCH" />
+
+            <Publish Dialog="AbufScopeDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg" />
+            <Publish Dialog="AbufScopeDlg" Control="Next" Property="ALLUSERS" Value="{}" Order="1" Condition="AbufScope = &quot;User&quot;" />
+            <Publish Dialog="AbufScopeDlg" Control="Next" Property="ALLUSERS" Value="1" Order="2" Condition="AbufScope = &quot;Machine&quot;" />
+            <Publish Dialog="AbufScopeDlg" Control="Next" Property="MSIINSTALLPERUSER" Value="1" Order="3" Condition="AbufScope = &quot;User&quot;" />
+            <Publish Dialog="AbufScopeDlg" Control="Next" Property="MSIINSTALLPERUSER" Value="{}" Order="4" Condition="AbufScope = &quot;Machine&quot;" />
+            <Publish Dialog="AbufScopeDlg" Control="Next" Property="AbufUserFolder" Value="[LocalAppDataFolder]Programs\ABUF\" Order="5" Condition="AbufScope = &quot;User&quot; AND NOT AbufUserFolder" />
+            <Publish Dialog="AbufScopeDlg" Control="Next" Property="AbufMachineFolder" Value="[ABUF_PROGRAMFILES64]\ABUF\" Order="6" Condition="AbufScope = &quot;Machine&quot; AND NOT AbufMachineFolder" />
+            <Publish Dialog="AbufScopeDlg" Control="Next" Property="INSTALLFOLDER" Value="[AbufUserFolder]" Order="7" Condition="AbufScope = &quot;User&quot;" />
+            <Publish Dialog="AbufScopeDlg" Control="Next" Property="INSTALLFOLDER" Value="[AbufMachineFolder]" Order="8" Condition="AbufScope = &quot;Machine&quot;" />
+            <Publish Dialog="AbufScopeDlg" Control="Next" Property="AbufPathLabel" Value="Add to my PATH" Order="9" Condition="AbufScope = &quot;User&quot;" />
+            <Publish Dialog="AbufScopeDlg" Control="Next" Property="AbufPathLabel" Value="Add to the system PATH" Order="10" Condition="AbufScope = &quot;Machine&quot;" />
+            <Publish Dialog="AbufScopeDlg" Control="Next" Event="NewDialog" Value="AbufDirectoryDlg" Order="11" />
+
+            <Publish Dialog="AbufDirectoryDlg" Control="Back" Property="AbufUserFolder" Value="[INSTALLFOLDER]" Order="1" Condition="AbufScope = &quot;User&quot;" />
+            <Publish Dialog="AbufDirectoryDlg" Control="Back" Property="AbufMachineFolder" Value="[INSTALLFOLDER]" Order="2" Condition="AbufScope = &quot;Machine&quot;" />
+            <Publish Dialog="AbufDirectoryDlg" Control="Back" Event="NewDialog" Value="AbufScopeDlg" Order="3" />
+
+            <Publish Dialog="AbufDirectoryDlg" Control="Browse" Property="_BrowseProperty" Value="[WIXUI_INSTALLDIR]" Order="1" />
+            <Publish Dialog="AbufDirectoryDlg" Control="Browse" Event="SpawnDialog" Value="BrowseDlg" Order="2" />
+            <Publish Dialog="BrowseDlg" Control="OK" Event="CheckTargetPath" Value="[WIXUI_INSTALLDIR]" Order="1" />
+            <Publish Dialog="BrowseDlg" Control="OK" Event="SetTargetPath" Value="[_BrowseProperty]" Order="2" />
+            <Publish Dialog="BrowseDlg" Control="OK" Event="EndDialog" Value="Return" Order="3" />
+
+            <Publish Dialog="AbufDirectoryDlg" Control="Next" Event="CheckTargetPath" Value="[WIXUI_INSTALLDIR]" Order="1" />
+            <Publish Dialog="AbufDirectoryDlg" Control="Next" Event="SetTargetPath" Value="[WIXUI_INSTALLDIR]" Order="2" />
+            <!-- An unchecked MSI checkbox clears its property. Send an explicit 0 to the execute sequence. -->
+            <Publish Dialog="AbufDirectoryDlg" Control="Next" Property="ADD_TO_PATH" Value="1" Order="3" Condition="AbufPathChecked" />
+            <Publish Dialog="AbufDirectoryDlg" Control="Next" Property="ADD_TO_PATH" Value="0" Order="4" Condition="NOT AbufPathChecked" />
+            <Publish Dialog="AbufDirectoryDlg" Control="Next" Event="NewDialog" Value="VerifyReadyDlg" Order="5" />
+
+            <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="AbufDirectoryDlg" Order="1" Condition="NOT Installed" />
+            <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="MaintenanceTypeDlg" Order="2" Condition="Installed AND NOT PATCH" />
+            <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg" Order="3" Condition="Installed AND PATCH" />
+
+            <Publish Dialog="MaintenanceWelcomeDlg" Control="Next" Event="NewDialog" Value="MaintenanceTypeDlg" />
+            <Publish Dialog="MaintenanceTypeDlg" Control="Back" Event="NewDialog" Value="MaintenanceWelcomeDlg" />
+            <Publish Dialog="MaintenanceTypeDlg" Control="RepairButton" Event="NewDialog" Value="VerifyReadyDlg" />
+            <Publish Dialog="MaintenanceTypeDlg" Control="RemoveButton" Event="NewDialog" Value="VerifyReadyDlg" />
+            <Publish Dialog="ExitDialog" Control="Finish" Event="EndDialog" Value="Return" Order="999" />
+        </UI>
+        <UIRef Id="WixUI_Common" />
+    </Fragment>
+</Wix>

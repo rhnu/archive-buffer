@@ -1,0 +1,18 @@
+archive-buffer uses the 7-Zip 26.06 Windows x64 library (7z.dll).
+7-Zip is copyright (C) 1999-2026 Igor Pavlov. The GNU Lesser General Public
+License version 2.1 or later applies to most of 7-Zip. See 7-Zip-License.txt
+for the BSD notices and the unRAR restriction, and 7-Zip-LGPL-2.1.txt for
+the full LGPL terms.
+
+Users may replace 7z.dll with a compatible modified build and reverse
+engineer archive-buffer to debug modifications to the library.
+
+The official 7-Zip site is https://www.7-zip.org/.
+The unmodified DLL comes from the official Windows x64 installer.
+https://github.com/ip7z/7zip/releases/download/26.06/7z2606-x64.exe
+
+The corresponding 7-Zip source is included as 7z2606-src.7z.
+https://github.com/ip7z/7zip/releases/download/26.06/7z2606-src.7z
+
+Distribute 7z.dll alongside the executable with this notice, the two
+license files, and the corresponding source archive.
