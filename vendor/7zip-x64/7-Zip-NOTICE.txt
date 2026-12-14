@@ -1,18 +1,36 @@
-archive-buffer uses the 7-Zip 26.06 Windows x64 library (7z.dll).
-7-Zip is copyright (C) 1999-2026 Igor Pavlov. The GNU Lesser General Public
-License version 2.1 or later applies to most of 7-Zip. See 7-Zip-License.txt
-for the BSD notices and the unRAR restriction, and 7-Zip-LGPL-2.1.txt for
-the full LGPL terms.
+archive-buffer uses the 7-Zip ZS 26.06 v1.5.7 R1 Windows x64 library (7z.dll).
+7-Zip is copyright (C) 1999-2026 Igor Pavlov. 7-Zip ZS includes work by
+Tino Reichardt, Sergey G. Brester, fzxx, and other contributors. The GNU
+Lesser General Public License version 2.1 or later applies to most of the
+library. See 7-Zip-License.txt for the third-party notices and the unRAR
+restriction, and 7-Zip-LGPL-2.1.txt for the full LGPL terms.
 
 Users may replace 7z.dll with a compatible modified build and reverse
 engineer archive-buffer to debug modifications to the library.
 
-The official 7-Zip site is https://www.7-zip.org/.
-The unmodified DLL comes from the official Windows x64 installer.
-https://github.com/ip7z/7zip/releases/download/26.06/7z2606-x64.exe
+Source and build
+----------------
 
-The corresponding 7-Zip source is included as 7z2606-src.7z.
-https://github.com/ip7z/7zip/releases/download/26.06/7z2606-src.7z
+The DLL was built for archive-buffer from the unmodified 7-Zip ZS source at
+commit 430e33f611df800852e19fb97f5a34dbd8a100c6. The complete corresponding
+source and makefiles for this build are supplied in 7-Zip-ZS-src.tar.gz,
+which is the source archive for that commit.
+https://github.com/mcmilk/7-Zip-zstd/commit/430e33f611df800852e19fb97f5a34dbd8a100c6
+https://codeload.github.com/mcmilk/7-Zip-zstd/tar.gz/430e33f611df800852e19fb97f5a34dbd8a100c6
+
+From the directory containing 7-Zip-ZS-src.tar.gz, run the following in an
+x64 Native Tools Command Prompt for Visual Studio. This build used Visual
+Studio 2026, MSVC toolset 14.51.36231, and Windows SDK 10.0.26100.0.
+
+    tar.exe -xzf 7-Zip-ZS-src.tar.gz
+    cd 7-Zip-zstd-430e33f611df800852e19fb97f5a34dbd8a100c6\CPP\7zip\Bundles\Format7zF
+    set "PLATFORM=x64"
+    set "ZIP7_DARKMODE=0"
+    set "LFLAGS=/SUBSYSTEM:WINDOWS,5.02"
+    nmake.exe /NOLOGO
+
+The output is x64\7z.dll. The Format7zF makefiles compile the bundled codecs
+into the DLL. ZIP7_DARKMODE=0 disables the optional GUI dependency.
 
 Distribute 7z.dll alongside the executable with this notice, the two
 license files, and the corresponding source archive.

@@ -31,7 +31,7 @@ fn main() -> io::Result<()> {
         (vendor, "7-Zip-License.txt"),
         (vendor, "7-Zip-LGPL-2.1.txt"),
         (vendor, "7-Zip-NOTICE.txt"),
-        (vendor, "7z2606-src.7z"),
+        (vendor, "7-Zip-ZS-src.tar.gz"),
     ] {
         let source = directory.join(name);
         let destination = profile_dir.join(name);
