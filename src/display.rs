@@ -94,6 +94,30 @@ pub(crate) fn volume_size(bytes: u64) -> String {
     }
 }
 
+pub(crate) fn memory_trimmed(trimmed: usize, skipped: usize, before: u64, after: u64) {
+    if mode() == Mode::Plain {
+        info!(
+            trimmed,
+            skipped,
+            available_before_bytes = before,
+            available_after_bytes = after,
+            "memory_trimmed"
+        );
+    } else {
+        status(
+            Color::Cyan,
+            &tr!("display-trim"),
+            tr!(
+                "display-trim-results",
+                trimmed = trimmed,
+                skipped = skipped,
+                before = HumanBytes(before),
+                after = HumanBytes(after),
+            ),
+        );
+    }
+}
+
 pub(crate) fn started(input: &Path, limit: u64) {
     if mode() == Mode::Plain {
         info!(
@@ -176,18 +200,26 @@ pub(crate) fn warning(message: &str) {
     }
 }
 
+pub(crate) fn trim_warning(error: &anyhow::Error) {
+    if mode() == Mode::Plain {
+        warn!(error = ?format!("{error:?}"), "memory_trim_warning");
+    } else {
+        diagnostic(Color::Yellow, &tr!("display-trim-warning"), error);
+    }
+}
+
 pub(crate) fn failed(error: &anyhow::Error) {
     if mode() == Mode::Plain {
         error!(error = ?format!("{error:?}"), "extraction_failed");
     } else {
-        status(
-            Color::Red,
-            &tr!("display-error"),
-            single_line(&format!("{error:#}")),
-        );
-        if error.backtrace().status() == std::backtrace::BacktraceStatus::Captured {
-            eprintln!("{}", error.backtrace());
-        }
+        diagnostic(Color::Red, &tr!("display-error"), error);
+    }
+}
+
+fn diagnostic(color: Color, label: &str, error: &anyhow::Error) {
+    status(color, label, single_line(&format!("{error:#}")));
+    if error.backtrace().status() == std::backtrace::BacktraceStatus::Captured {
+        eprintln!("{}", error.backtrace());
     }
 }
 

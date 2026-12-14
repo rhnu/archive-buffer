@@ -218,12 +218,21 @@ struct MemoryState {
     page_size: u64,
 }
 
+/// Query the same Windows memory counters for startup trimming and budget checks.
+pub(crate) fn memory_status() -> io::Result<MEMORYSTATUSEX> {
+    let mut status = MEMORYSTATUSEX {
+        dwLength: size_of::<MEMORYSTATUSEX>() as u32,
+        ..MEMORYSTATUSEX::default()
+    };
+    if unsafe { GlobalMemoryStatusEx(&mut status) } == 0 {
+        return Err(last_error("budget-get-global-memory-status-failed"));
+    }
+    Ok(status)
+}
+
 impl MemoryState {
     fn read() -> io::Result<Self> {
-        let mut status = MEMORYSTATUSEX {
-            dwLength: size_of::<MEMORYSTATUSEX>() as u32,
-            ..MEMORYSTATUSEX::default()
-        };
+        let status = memory_status()?;
         let mut system = PERFORMANCE_INFORMATION::default();
         let mut process = PROCESS_MEMORY_COUNTERS_EX {
             cb: size_of::<PROCESS_MEMORY_COUNTERS_EX>() as u32,
@@ -231,9 +240,6 @@ impl MemoryState {
         };
 
         // These writable structures match the respective Win32 API layouts and sizes.
-        if unsafe { GlobalMemoryStatusEx(&mut status) } == 0 {
-            return Err(last_error("budget-get-global-memory-status-failed"));
-        }
         if unsafe {
             K32GetPerformanceInfo(&mut system, size_of::<PERFORMANCE_INFORMATION>() as u32)
         } == 0

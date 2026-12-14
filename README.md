@@ -24,9 +24,12 @@ The files appear in `photos.7z.unpacked` beside the archive. If an output file a
 | Recover a single file named `logs.txt` | `abuf "logs.txt.lz4"` |
 | Choose an output folder (`--output`) | `abuf "photos.7z" -o "D:\Photos"` |
 | Supply a password (`--password`) | `abuf "private.7z" -p 'example password'` |
+| Try to free RAM before extraction (`--trim-memory`) | `abuf "large.7z" -m` |
 | Open renamed volumes in order (`--volume`) | `abuf "first.mp4" -v "second.bin" -v "third.dat"` |
 
 For a split archive with standard filenames, keep the volumes together and pass the first one. If an archive needs a password, you can enter it at the prompt. Run `abuf --help` for all options.
+
+With `-m`, `abuf` asks Windows to trim the working sets of other processes in your current logon session once before setting the initial memory limit. Apps stay open and may briefly slow down when they access those pages again. Trimming is off by default. Inaccessible processes are skipped, and trimming errors do not stop extraction.
 
 ZIP, RAR and 7z archives can follow a media prefix. TAR and compressed streams must start at the beginning of the file. Keep the `.br`, `.brotli` or `.tbr` extension for raw Brotli. If a stream has no original name, `abuf` removes the compression suffix or uses `data` if the suffix does not match.
 

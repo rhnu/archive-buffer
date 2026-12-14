@@ -23,6 +23,8 @@ pub struct Args {
     pub password: Option<String>,
     #[arg(short, long, value_name = "DIRECTORY", help = tr!("output"))]
     pub output: Option<PathBuf>,
+    #[arg(short = 'm', long, help = tr!("trim-memory"))]
+    pub trim_memory: bool,
     #[arg(long, value_enum, default_value = "auto", value_name = "MODE", help = tr!("display"))]
     pub display: DisplayMode,
 }

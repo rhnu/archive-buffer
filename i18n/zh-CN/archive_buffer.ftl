@@ -3,8 +3,13 @@ input = 输入文件或第一卷。ZIP、RAR 和 7z 可带媒体前缀。原始 
 volume = 按原始物理顺序追加外层分卷，可重复指定。
 password = 解压加密包时优先尝试此密码。
 output = 最终文件的输出目录，默认采用输入路径加 .unpacked。
+trim-memory = 计算内存上限前，尝试收缩本次登录会话中其他进程的工作集。应用再次访问内存时可能短暂变慢。
 display = 输出方式。auto 根据终端和 CI 环境自动选择，progress 显示易读的进度，plain 输出逐行纯文本日志。
 
+trim-process = 收缩进程 { $pid } 的工作集
+display-trim = 内存清理
+display-trim-results = 已处理 { $trimmed } 个进程，跳过 { $skipped } 个，可用物理内存 { $before } → { $after }
+display-trim-warning = 清理警告
 setup-memory-limit = 设置 Windows 进程内存上限
 extraction-started = 开始解压
 read-outer-volumes = 第 1 层：读取入口及外层分卷

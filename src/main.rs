@@ -17,6 +17,7 @@ mod passwords;
 mod probe;
 mod source;
 mod terminal;
+mod trim;
 mod volumes;
 
 use std::{env, path::PathBuf, process::ExitCode, time::Instant};
@@ -41,6 +42,12 @@ fn main() -> ExitCode {
 
 fn run(args: cli::Args) -> Result<()> {
     let started = Instant::now();
+    // The initial budget is capped by the physical memory available at creation.
+    if args.trim_memory
+        && let Err(error) = trim::run()
+    {
+        display::trim_warning(&error);
+    }
     let budget = Budget::new().with_context(|| tr!("setup-memory-limit"))?;
     let dll = env::current_exe()?.with_file_name("7z.dll");
     let engine = Engine::load(&dll)?;

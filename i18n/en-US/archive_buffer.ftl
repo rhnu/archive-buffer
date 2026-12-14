@@ -3,8 +3,13 @@ input = Input file or first volume. ZIP, RAR and 7z may have a media prefix. Kee
 volume = Append an outer archive volume in its original physical order. Can be specified more than once.
 password = Try this password first for encrypted archives.
 output = Output directory for the final files. Defaults to the input path with .unpacked appended.
+trim-memory = Try to trim other processes' working sets in this logon session before setting the memory limit. Apps may briefly slow down when accessing memory again.
 display = Output style. auto detects terminals and CI, progress shows human-readable progress, and plain writes line-oriented logs.
 
+trim-process = Trimming the working set of process { $pid }
+display-trim = Memory trim
+display-trim-results = Processes trimmed { $trimmed }, skipped { $skipped }, available RAM { $before } → { $after }
+display-trim-warning = Trim warning
 setup-memory-limit = Setting the Windows process memory limit
 extraction-started = Extracting
 read-outer-volumes = Layer 1: reading the input file and outer volumes
