@@ -1,0 +1,26 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - '**'
+
+jobs:
+  release:
+    if: github.event.deleted == false
+    runs-on: windows-2025
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Build Windows x64 installer
+        run: dotnet build .\packaging\archive-buffer.wixproj -c Release -p:AcceptEula=wix7
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create --verify-tag --generate-notes -- "$env:GITHUB_REF_NAME" "target/msi/*.msi"

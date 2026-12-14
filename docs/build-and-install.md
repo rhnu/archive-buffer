@@ -21,6 +21,10 @@ dotnet build .\packaging\archive-buffer.wixproj -c Release -p:AcceptEula=wix7
 
 `AcceptEula=wix7` 表示接受 WiX 7 构建工具的条款。WiX 项目会从 Cargo 读取版本，构建 x64 Release 程序，并将程序和 7-Zip 配套文件打包到 `target/msi/abuf-<版本>-x64.msi`。[WiX 构建工具条款](https://github.com/wixtoolset/wix/blob/v7.0.1/OSMFEULA.txt) · [构建入口](../packaging/archive-buffer.wixproj) · [安装包定义](../packaging/Package.wxs)
 
+## 发布到 GitHub
+
+推送任意 Git 标签都会触发[发布工作流](../.github/workflows/release.yml)。构建成功后，工作流会为该标签创建 GitHub Release，自动生成发布说明并附上 x64 MSI。安装包版本取自 `Cargo.toml`，打标签前请确认版本号。
+
 ## 安装范围与静默安装
 
 双击 MSI 后可选择安装范围，在下一页更改安装目录和 PATH 选项。
