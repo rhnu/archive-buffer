@@ -1,8 +1,15 @@
 use std::path::PathBuf;
 
 use crate::i18n::tr;
-use clap::Parser;
+use clap::{Parser, ValueEnum};
 use clap_i18n_richformatter::clap_i18n;
+
+#[derive(Clone, Copy, ValueEnum)]
+pub(crate) enum DisplayMode {
+    Auto,
+    Progress,
+    Plain,
+}
 
 #[derive(Parser)]
 #[clap_i18n]
@@ -16,4 +23,6 @@ pub struct Args {
     pub password: Option<String>,
     #[arg(short, long, value_name = "DIRECTORY", help = tr!("output"))]
     pub output: Option<PathBuf>,
+    #[arg(long, value_enum, default_value = "auto", value_name = "MODE", help = tr!("display"))]
+    pub display: DisplayMode,
 }

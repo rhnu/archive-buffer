@@ -1,10 +1,15 @@
-use crate::i18n::tr;
+use crate::{display, i18n::tr};
+use indicatif::HumanBytes;
 use std::io::{self, IsTerminal, Write};
 
 /// Read one answer from standard input; redirected input is also usable by scripts.
 pub(crate) fn answer(prompt: &str) -> io::Result<String> {
     let mut stderr = io::stderr().lock();
-    write!(stderr, "{prompt}")?;
+    if io::stdin().is_terminal() {
+        write!(stderr, "{prompt}")?;
+    } else {
+        writeln!(stderr, "{}", prompt.trim_end())?;
+    }
     stderr.flush()?;
     drop(stderr);
     let mut line = String::new();
@@ -22,7 +27,11 @@ pub(crate) fn answer(prompt: &str) -> io::Result<String> {
 
 /// Hide typed passwords in a terminal and read redirected passwords one line at a time.
 pub(crate) fn password(layer: usize, name: &str) -> io::Result<String> {
-    let prompt = tr!("password-prompt", layer = layer, name = name);
+    let prompt = tr!(
+        "password-prompt",
+        layer = layer,
+        name = display::single_line(name)
+    );
     if io::stdin().is_terminal() {
         rpassword::prompt_password(&prompt)
     } else {
@@ -33,13 +42,15 @@ pub(crate) fn password(layer: usize, name: &str) -> io::Result<String> {
 pub(crate) fn volume_order(files: &[&crate::engine::Entry]) -> io::Result<Option<Vec<usize>>> {
     eprintln!("{}", tr!("volume-order-instructions"));
     for (index, entry) in files.iter().enumerate() {
-        let size = entry.size.map_or_else(|| "?".to_owned(), |n| n.to_string());
+        let size = entry
+            .size
+            .map_or_else(|| "?".to_owned(), |n| HumanBytes(n).to_string());
         eprintln!(
             "  {}",
             tr!(
                 "volume-order-entry",
                 index = index + 1,
-                path = entry.path,
+                path = display::single_line(&entry.path),
                 size = size
             )
         );
@@ -52,7 +63,7 @@ pub(crate) fn volume_order(files: &[&crate::engine::Entry]) -> io::Result<Option
         if let Some(order) = parse_order(&line, files.len()) {
             return Ok(Some(order));
         }
-        eprintln!("{}", tr!("volume-order-invalid", count = files.len()));
+        display::warning(&tr!("volume-order-invalid", count = files.len()));
     }
 }
 

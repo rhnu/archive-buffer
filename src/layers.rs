@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use anyhow::{Context, Result};
-use tracing::{debug, info};
+use tracing::debug;
 
 use crate::budget::Budget;
 use crate::engine::{Engine, EngineErrorKind, Entry, resource_error};
@@ -13,7 +13,7 @@ use crate::location::{Attempt, Located, Opened, locate};
 use crate::passwords::Passwords;
 use crate::probe::VolumeKind;
 use crate::source::Source;
-use crate::{terminal, volumes};
+use crate::{display, terminal, volumes};
 
 pub(crate) struct Terminal<'e> {
     pub layer: Opened<'e>,
@@ -46,13 +46,7 @@ pub(crate) fn discover<'e>(
                 let format = current.location.format;
                 let mut attempt = current.attempt(engine, budget, password);
                 let entries = attempt.reader()?.entries()?;
-                info!(
-                    layer = depth,
-                    input = %name,
-                    %format,
-                    entries = entries.len(),
-                    "{}", tr!("layer-read-directory")
-                );
+                display::layer(depth, &name, format, entries.len());
                 let decision = classify(budget, &mut attempt, &entries)?;
                 Ok((decision, entries, attempt.archive))
             })

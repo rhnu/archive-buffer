@@ -1,7 +1,7 @@
 use crate::capture::ItemFailure;
 use crate::engine::{EngineError, EngineErrorKind, ItemResult};
 use crate::i18n::tr;
-use crate::terminal;
+use crate::{display, terminal};
 use anyhow::{Error, Result};
 use std::{fmt, io};
 
@@ -74,15 +74,12 @@ impl Passwords {
                         password = Some(p.clone());
                     } else {
                         if password.is_some() {
-                            eprintln!(
-                                "{}",
-                                tr!(
-                                    "password-retry",
-                                    layer = depth,
-                                    name = name,
-                                    error = format_args!("{error:#}")
-                                )
-                            );
+                            display::warning(&tr!(
+                                "password-retry",
+                                layer = depth,
+                                name = display::single_line(name),
+                                error = format_args!("{error:#}")
+                            ));
                         }
                         password =
                             Some(terminal::password(depth, name).map_err(|input_error| {

@@ -3,13 +3,22 @@ input = 输入文件或分卷入口，支持非标准扩展名和媒体前缀。
 volume = 按原始物理顺序追加外层分卷，可重复指定。
 password = 解压加密包时优先尝试此密码。
 output = 最终文件的输出目录，默认采用输入路径加 .unpacked。
+display = 输出方式。auto 根据终端和 CI 环境自动选择，progress 显示易读的进度，plain 输出逐行纯文本日志。
 
 setup-memory-limit = 设置 Windows 进程内存上限
 extraction-started = 开始解压
 read-outer-volumes = 第 1 层：读取入口及外层分卷
 extract-to-directory = 第 { $layer } 层，输出到 { $path }
 extraction-complete = 解压完成
-extraction-statistics = 运行统计
+display-limit = 初始内存上限
+display-layer = 第 { $layer } 层
+display-entries = { $count } 个条目
+display-results = { $files } 个文件，{ $dirs } 个目录，共 { $size }
+display-destination = 输出目录
+display-elapsed = 耗时
+display-peak = 峰值内存
+display-warning = 注意
+display-error = 解压失败
 memory-exhausted = 内存不足：进程上限 { $limit } MiB，已提交 { $committed } MiB，可再使用 { $available } MiB
 
 input-ended = 需要输入，标准输入已经结束
@@ -17,7 +26,7 @@ password-prompt = 第 { $layer } 层 { $name } 的密码：
 password-retry = 第 { $layer } 层 { $name }：{ $error }。可重新输入密码。
 password-read-failed = 无法读取新密码：{ $error }
 volume-order-instructions = 当前层可能是改名的分卷。请按原始卷序列出全部编号。如需原样输出这些文件，输入 0。
-volume-order-entry = { $index }  { $path }  （{ $size } 字节）
+volume-order-entry = { $index }  { $path }  （{ $size }）
 volume-order-prompt = 卷序（例如 1 3 2）：
 volume-order-invalid = 请将 1 到 { $count } 的每个编号各输入一次。
 
@@ -42,7 +51,6 @@ volume-rar-main-header-out-of-range = RAR 主头位置超出范围
 
 layer-context = 第 { $layer } 层 { $name }
 layer-no-extractable-archive = 未找到可解压的 ZIP、RAR 或 7z 数据
-layer-read-directory = 读取目录
 layer-entry-needs-file-name = 内层条目缺少文件名
 layer-stream-after-releasing-cache = 释放整项缓存后流式预检
 layer-missing-entry-survey = 未收到所选条目的预检结果

@@ -3,13 +3,22 @@ input = Input file or first volume. Nonstandard extensions and files with a medi
 volume = Append an outer archive volume in its original physical order. Can be specified more than once.
 password = Try this password first for encrypted archives.
 output = Output directory for the final files. Defaults to the input path with .unpacked appended.
+display = Output style. auto detects terminals and CI, progress shows human-readable progress, and plain writes line-oriented logs.
 
 setup-memory-limit = Setting the Windows process memory limit
 extraction-started = Starting extraction
 read-outer-volumes = Layer 1: reading the input file and outer volumes
 extract-to-directory = Layer { $layer }: extracting to { $path }
 extraction-complete = Extraction complete
-extraction-statistics = Run statistics
+display-limit = Initial memory limit
+display-layer = Layer { $layer }
+display-entries = Entries { $count }
+display-results = Files { $files }  Directories { $dirs }  Total { $size }
+display-destination = Output directory
+display-elapsed = Elapsed
+display-peak = Peak memory
+display-warning = Warning
+display-error = Extraction failed
 memory-exhausted = Out of memory: process limit { $limit } MiB, committed { $committed } MiB, available for growth { $available } MiB
 
 input-ended = Input was required, but standard input ended
@@ -17,7 +26,7 @@ password-prompt = Password for { $name } at layer { $layer }:{" "}
 password-retry = Layer { $layer }, { $name }: { $error }. You can enter another password.
 password-read-failed = Could not read a new password: { $error }
 volume-order-instructions = These files may be renamed volumes. Enter all their numbers in the original volume order, or enter 0 to extract the files as they are.
-volume-order-entry = { $index }  { $path }  ({ $size } bytes)
+volume-order-entry = { $index }  { $path }  ({ $size })
 volume-order-prompt = Volume order (for example, 1 3 2):{" "}
 volume-order-invalid = Enter each number from 1 to { $count } exactly once.
 
@@ -42,7 +51,6 @@ volume-rar-main-header-out-of-range = The RAR main header offset is out of range
 
 layer-context = Layer { $layer }: { $name }
 layer-no-extractable-archive = No extractable ZIP, RAR, or 7z data was found
-layer-read-directory = Reading archive directory
 layer-entry-needs-file-name = The inner archive entry has no file name
 layer-stream-after-releasing-cache = Released the full entry cache and switched to streaming inspection
 layer-missing-entry-survey = No inspection result was received for the selected entry
