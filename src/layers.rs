@@ -6,10 +6,12 @@ use tracing::debug;
 
 use crate::budget::Budget;
 use crate::engine::{Engine, EngineErrorKind, Entry, resource_error};
+use crate::format::Format;
 use crate::i18n::tr;
 use crate::input::{Input, Volumes};
-use crate::inspect;
-use crate::location::{Attempt, Located, Opened, locate};
+use crate::inspect::{self, CacheLimit};
+use crate::location::{Attempt, Located, Opened, hinted_format, locate};
+use crate::output::prepare_paths;
 use crate::passwords::Passwords;
 use crate::probe::VolumeKind;
 use crate::source::Source;
@@ -45,9 +47,17 @@ pub(crate) fn discover<'e>(
                 budget.preflight(1)?;
                 let format = current.location.format;
                 let mut attempt = current.attempt(engine, budget, password);
-                let entries = attempt.reader()?.entries()?;
+                let mut entries = attempt.reader()?.entries()?;
                 display::layer(depth, &name, format, entries.len());
+                let resolve_names = format.is_stream() || format == Format::Tar;
+                if resolve_names {
+                    prepare_paths(format, &name, &mut entries)?;
+                }
                 let decision = classify(budget, &mut attempt, &entries)?;
+                // Existing containers can carry wrappers whose paths are never written.
+                if !resolve_names && matches!(decision, Decision::End(_)) {
+                    prepare_paths(format, &name, &mut entries)?;
+                }
                 Ok((decision, entries, attempt.archive))
             })
             .with_context(|| tr!("layer-context", layer = depth, name = name))?;
@@ -88,7 +98,9 @@ fn singleton<'e>(
     // Most wrapper files fit. Decode once and reuse the same bytes for opening or final output.
     let room = budget.available_growth()?;
     if entry.size.is_some_and(|n| n <= room) {
-        match cached_singleton(parent, entries, entry, budget) {
+        match inspect::capture(parent.reader()?, entries, &indices, budget)
+            .and_then(|files| cached_singleton(parent, entry, files))
+        {
             Ok(decision) => return Ok(decision),
             Err(error) if resource_error(&error) => {
                 parent.archive = None;
@@ -100,21 +112,33 @@ fn singleton<'e>(
 
     // A terminal file may be much larger than RAM. Inspect the stream first; retain
     // only the archive range if it contains a credible embedded archive.
-    let (length, candidate) = inspect::survey(parent.reader()?, entries, &indices, budget)?
+    let cache = entry.size.is_none().then_some(CacheLimit::Ordinary);
+    let (observations, cached) = inspect::survey(parent, entries, &indices, budget, cache)?;
+    if !cached.is_empty() {
+        match cached_singleton(parent, entry, cached) {
+            Err(error) if resource_error(&error) => {
+                debug!(?error, entry = %entry.path, "{}", tr!("layer-stream-after-releasing-cache"));
+            }
+            result => return result,
+        }
+    }
+    let (length, candidate) = observations
         .into_iter()
         .next()
         .with_context(|| tr!("layer-missing-entry-survey"))?;
-    let Some(candidate) = candidate else {
-        return Ok(Decision::End(BTreeMap::new()));
+    let (offset, extent) = match candidate {
+        Some(candidate) => (candidate.offset, candidate.extent),
+        None if hinted_format(&entry.path).is_some() => (0, None),
+        None => return Ok(Decision::End(BTreeMap::new())),
     };
     let available = length
-        .checked_sub(candidate.offset)
+        .checked_sub(offset)
         .with_context(|| tr!("layer-candidate-offset-outside-entry"))?;
-    let count = candidate.extent.unwrap_or(available).min(available);
+    let count = extent.unwrap_or(available).min(available);
     budget
         .preflight(count)
         .with_context(|| tr!("layer-retain-inner-entry", path = entry.path, bytes = count))?;
-    let source = inspect::capture_range(parent.reader()?, entry, candidate.offset, count, budget)?;
+    let source = inspect::capture_range(parent.reader()?, entry, offset, count, budget)?;
     Ok(match parent.locate_child(child(&entry.path, source)?)? {
         Some(layer) => Decision::Next(layer),
         None => Decision::End(BTreeMap::new()),
@@ -123,11 +147,9 @@ fn singleton<'e>(
 
 fn cached_singleton<'e>(
     parent: &mut Attempt<'_, 'e>,
-    entries: &[Entry],
     entry: &Entry,
-    budget: &Budget,
+    files: BTreeMap<u32, Source>,
 ) -> Result<Decision<'e>> {
-    let files = inspect::capture(parent.reader()?, entries, &[entry.index], budget)?;
     let source = files
         .get(&entry.index)
         .with_context(|| tr!("layer-missing-entry-data"))?;
@@ -169,13 +191,13 @@ fn classify<'e>(
     let names: Vec<_> = files.iter().map(|e| e.path.as_str()).collect();
     let indices: Vec<_> = files.iter().map(|e| e.index).collect();
     let standard = volumes::standard_order(&names);
-    let (surveys, mut cached) = inspect::survey_cached(
-        parent_archive.reader()?,
-        entries,
-        &indices,
-        budget,
-        matches!(standard, Ok(Some(_))),
-    )?;
+    let limit = if matches!(standard, Ok(Some(_))) {
+        CacheLimit::StandardVolumes
+    } else {
+        CacheLimit::Ordinary
+    };
+    let (surveys, mut cached) =
+        inspect::survey(parent_archive, entries, &indices, budget, Some(limit))?;
     if surveys.iter().all(|(_, c)| c.is_none())
         || volumes::independent_count(&surveys) != 0
         || volumes::has_independent_rar_starts(&surveys)
@@ -210,10 +232,7 @@ fn classify<'e>(
     for (i, (_, signature)) in surveys.iter().enumerate() {
         let Some(candidate) = signature.filter(|c| {
             c.volume == VolumeKind::Single
-                && matches!(
-                    c.format,
-                    crate::engine::Format::Rar | crate::engine::Format::Rar5
-                )
+                && matches!(c.format, Format::Rar | Format::Rar5)
                 && c.extent.is_none()
         }) else {
             continue;

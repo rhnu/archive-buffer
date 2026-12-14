@@ -1,39 +1,23 @@
 use std::collections::BTreeMap;
-use std::fmt;
 use std::io::{self, Write};
 use std::ops::Range;
 
 use crate::budget::Budget;
-use crate::engine::{Entry, ExtractOutput, ItemResult};
+use crate::engine::{Entry, ExtractOutput, ItemFailure, ItemResult};
 use crate::i18n::tr;
 use crate::source::{ChunkWriter, Source};
-
-/// Preserve the per-item decoder result across the C callback boundary.
-#[derive(Debug)]
-pub(crate) struct ItemFailure {
-    pub(crate) index: u32,
-    pub(crate) result: ItemResult,
-    pub(crate) encrypted: bool,
-}
-
-impl fmt::Display for ItemFailure {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&tr!(
-            "capture-item-failed",
-            index = self.index,
-            result = self.result
-        ))
-    }
-}
-
-impl std::error::Error for ItemFailure {}
 
 pub(crate) fn check_item(entry: &Entry, result: ItemResult) -> io::Result<()> {
     if result == ItemResult::Ok {
         Ok(())
     } else {
+        let kind = match result {
+            ItemResult::UnsupportedMethod => io::ErrorKind::Unsupported,
+            ItemResult::UnexpectedEnd => io::ErrorKind::UnexpectedEof,
+            _ => io::ErrorKind::InvalidData,
+        };
         Err(io::Error::new(
-            io::ErrorKind::InvalidData,
+            kind,
             ItemFailure {
                 index: entry.index,
                 result,

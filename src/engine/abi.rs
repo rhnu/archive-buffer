@@ -24,7 +24,8 @@ use crate::i18n::tr;
 
 pub(super) use windows_sys::Win32::Foundation::{
     E_ABORT as ABORT, E_FAIL as FAIL, E_INVALIDARG as INVALID_ARGUMENT,
-    E_NOINTERFACE as NO_INTERFACE, E_OUTOFMEMORY as OUT_OF_MEMORY, S_FALSE as FALSE, S_OK as OK,
+    E_NOINTERFACE as NO_INTERFACE, E_NOTIMPL as NOT_IMPLEMENTED, E_OUTOFMEMORY as OUT_OF_MEMORY,
+    S_FALSE as FALSE, S_OK as OK,
 };
 pub(super) use windows_sys::core::{
     BSTR as BStr, GUID as Guid, HRESULT as HResult, IID_IUnknown as UNKNOWN,
@@ -35,6 +36,10 @@ pub(super) type Raw = *mut c_void;
 
 // HRESULT_FROM_WIN32(ERROR_NEGATIVE_SEEK), as returned to 7-Zip by the seek callback.
 pub(super) const NEGATIVE_SEEK: HResult = (0x8007_0000 | ERROR_NEGATIVE_SEEK) as HResult;
+
+pub(super) const INVALID_DATA: HResult =
+    windows_sys::Win32::Foundation::ERROR_INVALID_DATA as HResult;
+pub(super) const HANDLE_EOF: HResult = windows_sys::Win32::Foundation::ERROR_HANDLE_EOF as HResult;
 
 const fn seven_zip_guid(data4: [u8; 8]) -> Guid {
     Guid {

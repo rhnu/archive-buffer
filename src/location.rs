@@ -1,7 +1,8 @@
 use anyhow::{Context, Result};
 
 use crate::budget::Budget;
-use crate::engine::{Archive, Engine, EngineError, EngineErrorKind, Format};
+use crate::engine::{Archive, Engine, EngineError, EngineErrorKind};
+use crate::format::Format;
 use crate::i18n::tr;
 use crate::input::Input;
 use crate::probe::{self, Candidate};
@@ -85,6 +86,10 @@ pub(crate) struct Attempt<'a, 'e> {
 }
 
 impl<'e> Attempt<'_, 'e> {
+    pub fn format(&self) -> Format {
+        self.location.format
+    }
+
     pub fn reader(&mut self) -> Result<&mut Archive<'e>> {
         Ok(match &mut self.archive {
             Some(archive) => archive,
@@ -98,6 +103,21 @@ impl<'e> Attempt<'_, 'e> {
     pub fn locate_child(&mut self, input: Input) -> Result<Option<Opened<'e>>> {
         self.archive = None;
         locate(self.engine, input, self.budget)
+    }
+}
+
+/// Raw Brotli has no signature. An empty TAR is made of zero blocks.
+/// Both need a file name hint before the decoder can confirm the contents.
+pub(crate) fn hinted_format(name: &str) -> Option<Format> {
+    if Format::stream_hint(name) == Some(Format::Brotli) {
+        Some(Format::Brotli)
+    } else if name
+        .rsplit_once('.')
+        .is_some_and(|(_, ext)| ext.eq_ignore_ascii_case("tar"))
+    {
+        Some(Format::Tar)
+    } else {
+        None
     }
 }
 
@@ -126,14 +146,22 @@ pub(crate) fn locate<'e>(
     budget: &Budget,
 ) -> Result<Option<Opened<'e>>> {
     budget.preflight(1)?;
+    // A ZIP directory inside a TAR can look like an embedded archive. Resolve these
+    // start-only formats first, including when the file was renamed to .zip.
+    let head = probe::head(&input.source)?;
+    if let Some(candidate) = head
+        && (candidate.format == Format::Tar || candidate.format.is_stream())
+    {
+        return Ok(Some(at(&input, candidate)?.probe(engine)?));
+    }
     let lower = input.name.to_ascii_lowercase();
     let suffix = lower.rsplit('.').next().unwrap_or("");
     // The .zip end volume can start in compressed data, without a local file header.
-    if suffix == "zip"
+    let zip_name = suffix == "zip"
         || suffix
             .strip_prefix('z')
-            .is_some_and(|n| !n.is_empty() && n.bytes().all(|c| c.is_ascii_digit()))
-    {
+            .is_some_and(|n| !n.is_empty() && n.bytes().all(|c| c.is_ascii_digit()));
+    if zip_name {
         let native = Located {
             input: input.clone(),
             format: Format::Zip,
@@ -165,7 +193,7 @@ pub(crate) fn locate<'e>(
         }
     }
     let mut failure = None;
-    let result = probe::visit(&input.source, |candidate| {
+    let result = probe::visit(&input.source, head, |candidate| {
         let offset = candidate.offset;
         let strong = candidate.extent.is_some() || candidate.format != Format::Zip || offset == 0;
         let archive = at(&input, candidate)?;
@@ -186,11 +214,16 @@ pub(crate) fn locate<'e>(
             Err(e) => Err(e.into()),
         }
     })?;
-    if result.is_none()
-        && let Some(error) = failure
-    {
+    if result.is_some() {
+        return Ok(result);
+    }
+    if let Some(error) = failure {
         return Err(error)
             .with_context(|| tr!("location-candidate-open-failed", name = input.name));
     }
-    Ok(result)
+    if let Some(format) = hinted_format(&input.name) {
+        let located = Located { input, format };
+        return Ok(Some(located.probe(engine)?));
+    }
+    Ok(None)
 }

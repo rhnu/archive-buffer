@@ -680,6 +680,11 @@ unsafe extern "system" fn extract_stream(
 }
 
 unsafe extern "system" fn extract_finish(interface: Raw, status: i32) -> HResult {
+    // ZS stream handlers forward failing HRESULTs here in addition to the normal
+    // nonnegative item results. Preserve the HRESULT for the extraction boundary.
+    if status < 0 {
+        return status;
+    }
     let callback = unsafe { ExtractOwner::state(interface) };
     callback.fault.invoke(|| {
         let mut session = lock(&callback.session);

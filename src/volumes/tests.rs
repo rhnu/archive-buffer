@@ -2,7 +2,7 @@ use super::{
     RenamedOrder, has_complete_subset, has_independent_rar_starts, independent_count, raw_subsets,
     renamed_order, standard_order,
 };
-use crate::engine::Format;
+use crate::format::Format;
 use crate::probe::{Candidate, VolumeKind};
 
 fn names(physical: &[&str]) -> Vec<String> {
@@ -74,6 +74,27 @@ fn candidate(format: Format, extent: Option<u64>, volume: VolumeKind) -> Candida
         volume_index: None,
         volume_count: None,
     }
+}
+
+#[test]
+fn tar_and_streams_do_not_imply_renamed_volumes() {
+    for format in [Format::Tar, Format::Zstd, Format::Lz4] {
+        let start = candidate(format, None, VolumeKind::Unknown);
+        let mixed = [(400, Some(start)), (36, None)];
+        assert_eq!(renamed_order(&mixed).unwrap(), RenamedOrder::None);
+    }
+}
+
+#[test]
+fn numbered_slices_recover_the_logical_stream_name() {
+    use crate::source::Source;
+    let parts = vec![
+        ("logs.txt.zst.001".into(), Source::from_bytes(vec![1]), None),
+        ("logs.txt.zst.002".into(), Source::from_bytes(vec![2]), None),
+    ];
+    let input = super::ordered_surveyed(parts).unwrap();
+    assert_eq!(input.name, "logs.txt.zst");
+    assert_eq!(input.source.length(), 2);
 }
 
 #[test]

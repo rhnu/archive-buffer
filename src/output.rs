@@ -13,6 +13,7 @@ use crate::budget::Budget;
 use crate::capture::{check_item, check_size, decoded_end};
 use crate::display::{Phase, Progress};
 use crate::engine::{Engine, Entry, ExtractOutput, ItemResult, resource_error};
+use crate::format::Format;
 use crate::i18n::tr;
 use crate::layers::Terminal;
 use crate::passwords::Passwords;
@@ -26,6 +27,49 @@ pub(crate) struct OutputStats {
     pub(crate) bytes: u64,
     /// Number of explicit archive directory entries successfully established.
     pub(crate) dirs: u64,
+}
+
+/// Resolve names before trying a child archive. TAR root markers keep their original
+/// item indices so the decoder and the output plan address the same entries.
+pub(crate) fn prepare_paths(format: Format, name: &str, entries: &mut [Entry]) -> Result<()> {
+    for entry in entries {
+        if entry.is_link {
+            anyhow::bail!(tr!(
+                "output-special-entry",
+                path = format_args!("{:?}", entry.path)
+            ));
+        }
+        if format == Format::Tar {
+            let mut relative = entry.path.as_str();
+            while let Some(path) = relative
+                .strip_prefix("./")
+                .or_else(|| relative.strip_prefix(".\\"))
+            {
+                relative = path;
+            }
+            if entry.is_dir && (relative == "." || (relative.is_empty() && !entry.path.is_empty()))
+            {
+                entry.path.clear();
+                continue;
+            }
+            entry.path.drain(..entry.path.len() - relative.len());
+        } else if format.is_stream() && entry.path.is_empty() {
+            entry.path = format.stream_name(name);
+        }
+        // A gzip original name denotes one file, never a directory tree.
+        let result = if format.is_stream() && entry.path.contains(['/', '\\']) {
+            Err(invalid_path())
+        } else {
+            archive_path(&entry.path, entry.is_dir).map(drop)
+        };
+        result.with_context(|| {
+            tr!(
+                "output-check-entry",
+                path = format_args!("{:?}", entry.path)
+            )
+        })?;
+    }
+    Ok(())
 }
 
 pub(crate) fn extract<'e>(
@@ -132,20 +176,7 @@ impl<'a> Plan<'a> {
         let mut directories: Vec<Directory<'a>> = Vec::new();
         let mut ids = HashMap::new();
         for entry in entries {
-            if entry.is_link {
-                anyhow::bail!(tr!(
-                    "output-special-entry",
-                    path = format_args!("{:?}", entry.path)
-                ));
-            }
-            let mut components = archive_path(&entry.path, entry.is_dir)
-                .with_context(|| {
-                    tr!(
-                        "output-check-entry",
-                        path = format_args!("{:?}", entry.path)
-                    )
-                })?
-                .peekable();
+            let mut components = entry.path.split_terminator(['/', '\\']).peekable();
             let mut parent = None;
             let mut target = None;
             while let Some(name) = components.next() {
@@ -468,6 +499,13 @@ fn allocation_error(error: std::collections::TryReserveError) -> io::Error {
     io::Error::new(io::ErrorKind::OutOfMemory, error)
 }
 
+fn invalid_path() -> io::Error {
+    io::Error::new(
+        io::ErrorKind::InvalidInput,
+        tr!("output-invalid-archive-path"),
+    )
+}
+
 fn archive_path(path: &str, directory: bool) -> io::Result<impl Iterator<Item = &str>> {
     let path = if directory {
         path.strip_suffix(['/', '\\']).unwrap_or(path)
@@ -476,10 +514,7 @@ fn archive_path(path: &str, directory: bool) -> io::Result<impl Iterator<Item = 
     };
     let components = path.split(['/', '\\']);
     if !components.clone().all(valid_name) {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            tr!("output-invalid-archive-path"),
-        ));
+        return Err(invalid_path());
     }
     Ok(components)
 }

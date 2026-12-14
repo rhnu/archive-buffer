@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
 
-use crate::engine::Format;
+use crate::format::Format;
 use crate::i18n::tr;
 use crate::input::{Input, Volumes};
 use crate::probe::{self, Candidate, VolumeKind};
@@ -387,6 +387,11 @@ pub(crate) fn renamed_order(parts: &[(u64, Option<Candidate>)]) -> Result<Rename
     let Some(first) = candidates.next() else {
         return Ok(RenamedOrder::None);
     };
+    // A TAR or stream header says nothing about other files in the same folder.
+    // Only numbered slices or an explicit -v list establish their physical order.
+    if first.format == Format::Tar || first.format.is_stream() {
+        return Ok(RenamedOrder::None);
+    }
     if !candidates
         .clone()
         .all(|candidate| candidate.format == first.format)
@@ -496,6 +501,16 @@ pub(crate) fn ordered_surveyed(parts: Vec<(String, Source, Option<Candidate>)>) 
     let family = native_family(&name, &source, &sightings)?;
     if family == Family::Raw {
         let count = parts.len() + 1;
+        let name = match Member::parse(&name) {
+            Some(member)
+                if member.family == Family::Raw
+                    && member.index == Some(0)
+                    && Format::stream_hint(member.stem).is_some() =>
+            {
+                member.stem.to_owned()
+            }
+            _ => name,
+        };
         let source = Source::concat(
             std::iter::once(source)
                 .chain(parts.map(|(_, source, _)| source))
@@ -670,8 +685,10 @@ fn check_seven_z_end(
 }
 
 fn first_candidate(source: &Source, name: &str) -> Result<Option<Candidate>> {
-    probe::visit(source, |candidate| Ok(Some(candidate)))
-        .with_context(|| tr!("volume-inspect-member", name = name))
+    probe::visit(source, probe::head(source)?, |candidate| {
+        Ok(Some(candidate))
+    })
+    .with_context(|| tr!("volume-inspect-member", name = name))
 }
 
 fn rar_family(source: &Source, offset: u64) -> Result<Family> {

@@ -1,5 +1,5 @@
-about = Extract nested ZIP, RAR, and 7z archives in memory, preserving the directory structure of the final files.
-input = Input file or first volume. Nonstandard extensions and files with a media prefix are supported.
+about = Extract nested ZIP, RAR, 7z, TAR and compressed streams such as Zstandard and LZ4 in memory, preserving the directory structure of the final files.
+input = Input file or first volume. ZIP, RAR and 7z may have a media prefix. Keep the .br, .brotli or .tbr extension for raw Brotli.
 volume = Append an outer archive volume in its original physical order. Can be specified more than once.
 password = Try this password first for encrypted archives.
 output = Output directory for the final files. Defaults to the input path with .unpacked appended.
@@ -56,7 +56,7 @@ volume-inspect-member = Inspecting volume { $name }
 volume-rar-main-header-out-of-range = The RAR main header offset is out of range
 
 layer-context = Layer { $layer }: { $name }
-layer-no-extractable-archive = No extractable ZIP, RAR, or 7z data was found
+layer-no-extractable-archive = No supported archive or compressed stream was found
 layer-entry-needs-file-name = The inner archive entry has no file name
 layer-stream-after-releasing-cache = Released the full entry cache and switched to streaming inspection
 layer-missing-entry-survey = No inspection result was received for the selected entry
@@ -67,7 +67,7 @@ layer-candidate-slices-length-overflow = The combined size of the candidate part
 layer-volumes-length-overflow = The combined size of the volumes is too large
 layer-retain-inner-volumes = Retaining the inner volumes
 layer-missing-candidate-volume-data = Data is missing for a candidate volume
-layer-volume-set-not-opened = Could not open the specified volume set as ZIP, RAR, or 7z
+layer-volume-set-not-opened = Could not open the specified volumes as a supported archive or compressed stream
 
 location-candidate-offset-outside-input = The archive candidate starts beyond the end of the input
 location-candidate-open-failed = Could not open candidate archive data in { $name }

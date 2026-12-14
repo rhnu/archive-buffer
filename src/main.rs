@@ -6,6 +6,7 @@ mod capture;
 mod cli;
 mod display;
 mod engine;
+mod format;
 mod i18n;
 mod input;
 mod inspect;

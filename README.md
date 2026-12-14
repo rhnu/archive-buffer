@@ -2,7 +2,9 @@
 
 [简体中文](README.zh-CN.md)
 
-`abuf` extracts nested ZIP, RAR, and 7z archives on 64-bit Windows. It opens each layer in memory and writes the final files to disk with their folder structure intact.
+`abuf` extracts nested archives on 64-bit Windows. It opens each layer in memory and writes the final files to disk with their folder structure intact.
+
+Supported formats include ZIP, RAR, 7z, TAR and nine single-file compression formats — Zstandard, LZ4, LZ5, Lizard, Brotli, Lzip, Gzip, XZ and Bzip2. The bundled 7-Zip ZS library also decodes 7z archives using Zstandard, LZ4, LZ5, Lizard or Brotli and ZIP archives using Zstandard method 93.
 
 ## Install
 
@@ -18,11 +20,15 @@ The files appear in `photos.7z.unpacked` beside the archive. If an output file a
 
 | To | PowerShell example |
 | --- | --- |
+| Extract the contents of a compressed TAR | `abuf "project.tar.zst"` |
+| Recover a single file named `logs.txt` | `abuf "logs.txt.lz4"` |
 | Choose an output folder (`--output`) | `abuf "photos.7z" -o "D:\Photos"` |
 | Supply a password (`--password`) | `abuf "private.7z" -p 'example password'` |
 | Open renamed volumes in order (`--volume`) | `abuf "first.mp4" -v "second.bin" -v "third.dat"` |
 
 For a split archive with standard filenames, keep the volumes together and pass the first one. If an archive needs a password, you can enter it at the prompt. Run `abuf --help` for all options.
+
+ZIP, RAR and 7z archives can follow a media prefix. TAR and compressed streams must start at the beginning of the file. Keep the `.br`, `.brotli` or `.tbr` extension for raw Brotli. If a stream has no original name, `abuf` removes the compression suffix or uses `data` if the suffix does not match.
 
 ## Progress and logs
 
@@ -40,4 +46,4 @@ Use `--display progress` to request human-readable output. Set `NO_COLOR` to dis
 
 ## License
 
-archive-buffer is licensed under [GPL-3.0-only](LICENSE). The bundled 7-Zip library has its own [license terms](vendor/7zip-x64/7-Zip-License.txt).
+archive-buffer is licensed under [GPL-3.0-only](LICENSE). The bundled 7-Zip ZS library has its own [license terms](vendor/7zip-x64/7-Zip-License.txt).

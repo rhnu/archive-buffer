@@ -1,6 +1,6 @@
 //! Follow RAR block boundaries while surveying sequential output.
 
-use crate::engine::Format;
+use crate::format::Format;
 
 use super::{Candidate, RAR3, RAR5, VolumeKind, crc32, le16, le32, rar5_content, vint};
 

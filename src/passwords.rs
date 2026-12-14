@@ -1,5 +1,4 @@
-use crate::capture::ItemFailure;
-use crate::engine::{EngineError, EngineErrorKind, ItemResult};
+use crate::engine::{EngineError, EngineErrorKind, ItemFailure, ItemResult};
 use crate::i18n::tr;
 use crate::{display, terminal};
 use anyhow::{Error, Result};

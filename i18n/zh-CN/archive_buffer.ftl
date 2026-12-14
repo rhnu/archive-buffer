@@ -1,5 +1,5 @@
-about = 在内存中逐层解压 ZIP、RAR 和 7z，按原目录写出最终文件。
-input = 输入文件或分卷入口，支持非标准扩展名和媒体前缀。
+about = 在内存中逐层解压 ZIP、RAR、7z、TAR 及 Zstandard、LZ4 等压缩流，按原目录写出最终文件。
+input = 输入文件或第一卷。ZIP、RAR 和 7z 可带媒体前缀。原始 Brotli 流请保留 .br、.brotli 或 .tbr 后缀。
 volume = 按原始物理顺序追加外层分卷，可重复指定。
 password = 解压加密包时优先尝试此密码。
 output = 最终文件的输出目录，默认采用输入路径加 .unpacked。
@@ -56,7 +56,7 @@ volume-inspect-member = 检查分卷 { $name }
 volume-rar-main-header-out-of-range = RAR 主头位置超出范围
 
 layer-context = 第 { $layer } 层 { $name }
-layer-no-extractable-archive = 未找到可解压的 ZIP、RAR 或 7z 数据
+layer-no-extractable-archive = 未找到支持的归档或压缩流
 layer-entry-needs-file-name = 内层条目缺少文件名
 layer-stream-after-releasing-cache = 释放整项缓存后流式预检
 layer-missing-entry-survey = 未收到所选条目的预检结果
@@ -67,7 +67,7 @@ layer-candidate-slices-length-overflow = 候选分片总长度过大
 layer-volumes-length-overflow = 分卷总长度过大
 layer-retain-inner-volumes = 保留内层分卷
 layer-missing-candidate-volume-data = 缺少候选卷的数据
-layer-volume-set-not-opened = 指定的卷组未能打开为 ZIP、RAR 或 7z
+layer-volume-set-not-opened = 无法将指定分卷打开为支持的归档或压缩流
 
 location-candidate-offset-outside-input = 候选起点超出输入
 location-candidate-open-failed = { $name } 的候选压缩数据未能打开

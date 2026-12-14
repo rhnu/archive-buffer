@@ -17,7 +17,7 @@ use indicatif::{HumanBytes, HumanCount};
 use tracing::{error, info, warn};
 
 use crate::cli::DisplayMode;
-use crate::engine::Format;
+use crate::format::Format;
 use crate::i18n::tr;
 use crate::output::OutputStats;
 

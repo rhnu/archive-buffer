@@ -6,14 +6,16 @@ use crc32fast::{Hasher, hash as crc32};
 use memchr::{memchr3_iter, memmem};
 
 use crate::display::{Phase, Progress};
-use crate::engine::Format;
+use crate::format::{Format, header};
 use crate::source::Source;
 
 mod rar_extent;
+mod start;
 #[cfg(test)]
 mod tests;
 
 use rar_extent::{RarExtent, RarProgress};
+use start::{FrameStart, StartSurvey};
 
 const ZIP_LOCAL: &[u8] = b"PK\x03\x04";
 const ZIP_CENTRAL: &[u8] = b"PK\x01\x02";
@@ -66,23 +68,38 @@ impl Candidate {
 
 /// Check byte zero without scanning the remainder of the source.
 pub(crate) fn head(source: &Source) -> io::Result<Option<Candidate>> {
-    let mut buffer = [0; WINDOW];
-    let count = read_at(source, 0, &mut buffer)?;
-    let bytes = &buffer[..count];
-    if let Some(candidate) = start_candidate(bytes, 0)
-        && verify_start(source, bytes, candidate)?
-    {
-        return Ok(Some(candidate));
+    let mut buffer = [0; header::TAR_BLOCK];
+    let mut count = read_at(source, 0, &mut buffer)?;
+    let mut frame = FrameStart::default();
+    loop {
+        let bytes = &buffer[..count];
+        match header::inspect(bytes, frame.offset == 0) {
+            header::Header::Found(format) => return Ok(Some(frame.candidate(format))),
+            header::Header::Skip { length, zs_mt } => {
+                if frame.skip(length, zs_mt).is_none() || frame.offset >= source.length() {
+                    return Ok(None);
+                }
+                count = read_at(source, frame.offset, &mut buffer[..header::FRAME_HEADER])?;
+            }
+            header::Header::Need(_) | header::Header::Unknown => {
+                if frame.offset == 0
+                    && let Some(candidate) = start_candidate(bytes, 0)
+                    && verify_start(source, bytes, candidate)?
+                {
+                    return Ok(Some(candidate));
+                }
+                return Ok(None);
+            }
+        }
     }
-    Ok(None)
 }
 
-/// Checks the beginning, the usual ZIP tail, and then every block until a visitor accepts a candidate.
+/// Visit the initial candidate, ZIP directory and embedded archives until one is accepted.
 pub(crate) fn visit<T>(
     source: &Source,
+    at_start: Option<Candidate>,
     mut visitor: impl FnMut(Candidate) -> anyhow::Result<Option<T>>,
 ) -> anyhow::Result<Option<T>> {
-    let at_start = head(source)?;
     // An end record supplies ZIP's actual extent even when the source has extra trailing bytes.
     if let Some(candidate) = at_start.filter(|candidate| candidate.format != Format::Zip)
         && let Some(result) = visitor(candidate)?
@@ -480,6 +497,7 @@ fn zip_candidate(offset: u64, end: u64, disk: u32, count: Option<u32>) -> Candid
 
 /// Checks streamed output for a structurally plausible archive without retaining its contents.
 pub(crate) struct Survey {
+    start: StartSurvey,
     total: u64,
     tail: [u8; WINDOW],
     copied: usize,
@@ -494,6 +512,7 @@ pub(crate) struct Survey {
 impl Survey {
     pub(crate) fn new() -> Self {
         Self {
+            start: StartSurvey::new(),
             total: 0,
             tail: [0; WINDOW],
             copied: 0,
@@ -507,6 +526,10 @@ impl Survey {
     }
 
     pub(crate) fn feed(&mut self, bytes: &[u8]) {
+        self.start.feed(bytes);
+        if self.start.candidate().is_some() {
+            return;
+        }
         if self.rar_extent.is_none()
             && self
                 .first
@@ -610,6 +633,9 @@ impl Survey {
     }
 
     pub(crate) fn finish(mut self) -> Option<Candidate> {
+        if let Some(candidate) = self.start.candidate() {
+            return Some(candidate);
+        }
         let tail = self.tail;
         self.inspect(
             &tail[..self.copied],

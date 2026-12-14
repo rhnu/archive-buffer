@@ -1,5 +1,6 @@
 use super::{CacheLimit, Delivery, ExtractOutput, GroupSurvey, ItemResult, Survey, SurveyOutput};
-use crate::engine::{Entry, Format};
+use crate::engine::Entry;
+use crate::format::Format;
 
 const EMPTY_ZIP: &[u8] = b"PK\x05\x06\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0";
 
@@ -64,6 +65,26 @@ fn empty_items_still_require_cache_metadata_space() {
             .unwrap(),
         None
     );
+}
+
+#[test]
+fn unknown_size_is_measured_and_incomplete_streams_fail() {
+    let mut entries = [entry(0, 0)];
+    entries[0].size = None;
+    let mut output = SurveyOutput {
+        entries: &entries,
+        delivery: Delivery::new(&[0]).unwrap(),
+        observations: vec![(0, None)],
+        active: None,
+        cache: None,
+    };
+    output.start(0).unwrap();
+    output.write(b"part").unwrap();
+    assert!(output.finish(0, ItemResult::UnexpectedEnd).is_err());
+    output.reset();
+    deliver(&mut output, 0, b"whole");
+    let (observations, _) = output.into_result().unwrap();
+    assert_eq!(observations, [(5, None)]);
 }
 
 #[test]

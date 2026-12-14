@@ -10,6 +10,7 @@ use crate::capture::{Capture, check_item, check_size, decoded_end, regular_entry
 use crate::display::{Phase, Progress};
 use crate::engine::{Archive, EngineErrorKind, Entry, ExtractOutput, ItemResult, resource_error};
 use crate::i18n::tr;
+use crate::location::Attempt;
 use crate::probe::{Candidate, Survey};
 use crate::source::{ChunkWriter, Source};
 
@@ -20,7 +21,7 @@ type CachedSurvey = (Vec<Observation>, BTreeMap<u32, Source>);
 const CACHE_ENTRY_BYTES: u64 = size_of::<(u32, Source)>() as u64 * 2;
 const MAX_ORDINARY_CACHE_BYTES: u64 = 64 * 1024 * 1024;
 
-enum CacheLimit {
+pub(crate) enum CacheLimit {
     Ordinary,
     StandardVolumes,
 }
@@ -54,34 +55,9 @@ impl CacheLimit {
     }
 }
 
-/// Inspect ascending item indices without retaining any of their decoded data.
-pub(crate) fn survey(
-    archive: &mut Archive<'_>,
-    entries: &[Entry],
-    indices: &[u32],
-    budget: &Budget,
-) -> Result<Vec<Observation>> {
-    Ok(survey_items(archive, entries, indices, budget, None)?.0)
-}
-
 /// Inspect ascending item indices and retain their data if the complete batch fits.
-pub(crate) fn survey_cached(
-    archive: &mut Archive<'_>,
-    entries: &[Entry],
-    indices: &[u32],
-    budget: &Budget,
-    standard_volumes: bool,
-) -> Result<CachedSurvey> {
-    let limit = if standard_volumes {
-        CacheLimit::StandardVolumes
-    } else {
-        CacheLimit::Ordinary
-    };
-    survey_items(archive, entries, indices, budget, Some(limit))
-}
-
-fn survey_items(
-    archive: &mut Archive<'_>,
+pub(crate) fn survey(
+    attempt: &mut Attempt<'_, '_>,
     entries: &[Entry],
     indices: &[u32],
     budget: &Budget,
@@ -98,17 +74,22 @@ fn survey_items(
         output.cache = Some(SurveyCache::new(budget, available));
     }
     budget.preflight(1)?;
-    match archive.extract(indices, &mut output) {
+    match attempt.reader()?.extract(indices, &mut output) {
         Err(error)
             if error.kind() == EngineErrorKind::Resource
                 && output.cache.as_ref().is_some_and(SurveyCache::has_data) =>
         {
             output.reset();
             debug!(?error, "{}", tr!("inspect-retry-without-cache"));
-            budget.preflight(1)?;
-            archive.extract(indices, &mut output)?;
+            attempt.archive = None;
+            attempt.reader()?.extract(indices, &mut output)?;
         }
         result => result?,
+    }
+    // ZS single-stream handlers can leave their input at EOF between Extract calls.
+    // Reopen from the original source if a range or a disk write is still needed.
+    if attempt.format().is_stream() {
+        attempt.archive = None;
     }
     Ok(output.into_result()?)
 }

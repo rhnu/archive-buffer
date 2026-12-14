@@ -2,7 +2,9 @@
 
 [English](README.md)
 
-`abuf` 是适用于 64 位 Windows 的命令行解压工具，支持 ZIP、RAR 和 7z。它在内存中逐层打开嵌套压缩包，按原有目录结构将最终文件写入磁盘。
+`abuf` 是适用于 64 位 Windows 的命令行解压工具。它在内存中逐层打开嵌套压缩包，按原有目录结构将最终文件写入磁盘。
+
+支持 ZIP、RAR、7z、TAR 和九种单文件压缩格式，包括 Zstandard、LZ4、LZ5、Lizard、Brotli、Lzip、Gzip、XZ 和 Bzip2。随附的 7-Zip ZS 还能解压使用 Zstandard、LZ4、LZ5、Lizard 或 Brotli 的 7z 包，以及使用 Zstandard 方法 93 的 ZIP 包。
 
 ## 安装
 
@@ -18,11 +20,15 @@ abuf "照片.7z"
 
 | 用途 | PowerShell 示例 |
 | --- | --- |
+| 直接解出 TAR 中的文件 | `abuf "项目.tar.zst"` |
+| 还原单个文件 `日志.txt` | `abuf "日志.txt.lz4"` |
 | 指定输出目录（`--output`） | `abuf "照片.7z" -o "D:\照片"` |
 | 指定密码（`--password`） | `abuf "加密包.7z" -p '示例密码'` |
 | 按顺序指定已改名的分卷（`--volume`） | `abuf "上集.mp4" -v "附件.bin" -v "补充.dat"` |
 
 标准命名的分卷放在同一目录，传入第一卷即可。加密包也可以按提示输入密码。运行 `abuf --help` 可查看全部选项。
+
+ZIP、RAR 和 7z 支持媒体前缀。TAR 和单文件压缩流从文件开头识别。原始 Brotli 流请保留 `.br`、`.brotli` 或 `.tbr` 后缀。详见[格式识别和命名](docs/extraction.md#格式识别和命名)。
 
 ## 进度与日志
 
@@ -40,4 +46,4 @@ abuf "照片.7z" --display plain 2> abuf.log
 
 ## 许可
 
-archive-buffer 采用 [GPL-3.0-only](LICENSE)。随附的 7-Zip 库适用其自身的[许可条款](vendor/7zip-x64/7-Zip-License.txt)。
+archive-buffer 采用 [GPL-3.0-only](LICENSE)。随附的 7-Zip ZS 库适用其自身的[许可条款](vendor/7zip-x64/7-Zip-License.txt)。

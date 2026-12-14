@@ -1,4 +1,4 @@
-//! Opens and reads archives through the official Windows x64 7-Zip DLL.
+//! Opens and reads archives through the bundled Windows x64 7-Zip ZS DLL.
 
 mod abi;
 mod callbacks;
@@ -16,6 +16,7 @@ use abi::{ArchiveVTable, ComPtr, HResult, Property, TextError};
 use callbacks::Fault;
 
 use crate::display::{Phase, Progress};
+use crate::format::Format;
 use crate::i18n::tr;
 
 const CREATE_HANDLER: &str = "engine-operation-create-handler";
@@ -29,49 +30,6 @@ impl<T: Read + Seek + ?Sized> ReadSeek for T {}
 
 pub(crate) type Input = Box<dyn ReadSeek + Send>;
 pub(crate) type ResolveVolume<'a> = dyn FnMut(&str) -> io::Result<Option<Input>> + Send + 'a;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Format {
-    Zip,
-    Rar,
-    Rar5,
-    SevenZ,
-}
-
-impl Format {
-    fn class_id(self) -> abi::Guid {
-        abi::format_guid(match self {
-            Self::Zip => 1,
-            Self::Rar => 3,
-            Self::Rar5 => 0xCC,
-            Self::SevenZ => 7,
-        })
-    }
-
-    fn matches_start(self, bytes: &[u8]) -> bool {
-        match self {
-            Self::Zip => {
-                bytes.starts_with(b"PK\x03\x04")
-                    || bytes.starts_with(b"PK\x05\x06")
-                    || bytes.starts_with(b"PK\x07\x08")
-            }
-            Self::Rar => bytes.starts_with(b"Rar!\x1A\x07\x00"),
-            Self::Rar5 => bytes.starts_with(b"Rar!\x1A\x07\x01\x00"),
-            Self::SevenZ => bytes.starts_with(b"7z\xBC\xAF\x27\x1C"),
-        }
-    }
-}
-
-impl fmt::Display for Format {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            Self::Zip => "ZIP",
-            Self::Rar => "RAR",
-            Self::Rar5 => "RAR5",
-            Self::SevenZ => "7z",
-        })
-    }
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum EngineErrorKind {
@@ -160,6 +118,11 @@ impl EngineError {
             || matches!(source.raw_os_error(), Some(8 | 14 | 1455))
         {
             EngineErrorKind::Resource
+        } else if let Some(item) = source
+            .get_ref()
+            .and_then(|cause| cause.downcast_ref::<ItemFailure>())
+        {
+            item.result.failure_kind()
         } else {
             EngineErrorKind::Io
         };
@@ -247,7 +210,35 @@ pub(crate) enum ItemResult {
     Unknown(i32),
 }
 
+/// Preserve the per-item decoder result across the C callback boundary.
+#[derive(Debug)]
+pub(crate) struct ItemFailure {
+    pub(crate) index: u32,
+    pub(crate) result: ItemResult,
+    pub(crate) encrypted: bool,
+}
+
+impl fmt::Display for ItemFailure {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&tr!(
+            "capture-item-failed",
+            index = self.index,
+            result = self.result
+        ))
+    }
+}
+
+impl std::error::Error for ItemFailure {}
+
 impl ItemResult {
+    fn failure_kind(self) -> EngineErrorKind {
+        match self {
+            Self::WrongPassword => EngineErrorKind::WrongPassword,
+            Self::UnsupportedMethod => EngineErrorKind::Unsupported,
+            _ => EngineErrorKind::Corrupt,
+        }
+    }
+
     fn from_code(code: i32) -> Self {
         match code {
             0 => Self::Ok,
@@ -322,8 +313,13 @@ impl Engine {
         volumes: &mut ResolveVolume<'_>,
     ) -> Result<Archive<'_>, EngineError> {
         let mut raw = ptr::null_mut();
-        let status =
-            unsafe { (self.create_object)(&format.class_id(), &abi::IN_ARCHIVE, &mut raw) };
+        let status = unsafe {
+            (self.create_object)(
+                &abi::format_guid(format.class_id()),
+                &abi::IN_ARCHIVE,
+                &mut raw,
+            )
+        };
         let object = unsafe { ComPtr::from_raw(raw) };
         check(status, CREATE_HANDLER)?;
         let object =
@@ -336,7 +332,7 @@ impl Engine {
             .seek(SeekFrom::Start(0))
             .map_err(|error| EngineError::io("engine-operation-rewind-input", error))?;
         // A handler can reject a truncated start signature without filling its archive error flags.
-        let mut signature = [0; 8];
+        let mut signature = [0; crate::format::header::TAR_BLOCK];
         let signature_len = signature
             .len()
             .min(usize::try_from(size).unwrap_or(usize::MAX));
@@ -355,6 +351,7 @@ impl Engine {
             object,
             _stream: stream,
             _engine: self,
+            format,
             item_count: 0,
             password,
             fault,
@@ -381,7 +378,7 @@ impl Engine {
             .fault
             .take()
             .map_err(|error| EngineError::io(OPEN_ARCHIVE, error))?;
-        archive.check_open(format, status, has_signature, report)?;
+        archive.check_open(status, has_signature, report)?;
         let mut count = 0;
         check(
             unsafe { (archive.vtable().num_items)(archive.object.as_raw(), &mut count) },
@@ -396,6 +393,7 @@ pub(crate) struct Archive<'engine> {
     object: ComPtr,
     _stream: ComPtr,
     _engine: &'engine Engine,
+    format: Format,
     item_count: u32,
     password: Option<Vec<u16>>,
     fault: Arc<Fault>,
@@ -436,7 +434,6 @@ impl Archive<'_> {
 
     fn check_open(
         &self,
-        format: Format,
         status: HResult,
         has_signature: bool,
         report: callbacks::OpenReport,
@@ -446,20 +443,25 @@ impl Archive<'_> {
         const UNAVAILABLE_START: u64 = 1 << 3;
         const DATA_AFTER_END: u64 = 1 << 6;
         const UNSUPPORTED: u64 = (1 << 7) | (1 << 8);
+        let format = self.format;
         let error = |kind| EngineError::status(kind, OPEN_ARCHIVE, status);
         let format_error = |kind| error(kind).with_detail(format.to_string());
         if is_resource_failure(status) {
             return Err(error(EngineErrorKind::Resource));
         }
+        if status == abi::NOT_IMPLEMENTED {
+            return Err(format_error(EngineErrorKind::Unsupported));
+        }
         if report.password_requested && self.password.is_none() {
             return Err(format_error(EngineErrorKind::PasswordRequired));
         }
         let flags = self.number(None, abi::ERROR_FLAGS)?.unwrap_or(0);
-        if let Some(message) = self
-            .text(None, abi::ERROR)?
-            .filter(|value| !value.is_empty())
+        if matches!(format, Format::Zip | Format::Rar | Format::Rar5)
+            && let Some(message) = self
+                .text(None, abi::ERROR)?
+                .filter(|value| !value.is_empty())
         {
-            // Of the four handlers, only the ZIP and RAR handlers set kpidError, for missing volumes.
+            // The ZIP and RAR handlers use kpidError for missing volumes.
             return Err(error(EngineErrorKind::MissingVolume).with_detail(message));
         }
         if flags & UNAVAILABLE_START != 0
@@ -509,7 +511,12 @@ impl Archive<'_> {
             let path = self.text(Some(index), abi::PATH)?.unwrap_or_default();
             let index_arg = Some(index);
             let is_dir = self.flag(index, abi::IS_DIR)?;
-            let size = self.number(index_arg, abi::SIZE)?;
+            // Before decoding, gzip exposes only the last member's ISIZE modulo 2^32.
+            // The decoder verifies each member. Count the actual output of the complete stream.
+            let size = match self.format {
+                Format::Gzip => None,
+                _ => self.number(index_arg, abi::SIZE)?,
+            };
             let encrypted = self.flag(index, abi::ENCRYPTED)?;
             let attributes = self.number(index_arg, abi::ATTRIB)?.unwrap_or(0);
             let unix_mode = self.number(index_arg, abi::POSIX_ATTRIB)?;
@@ -584,7 +591,8 @@ impl Archive<'_> {
                 status,
             ));
         }
-        if status == abi::FALSE {
+        // ZS codecs can propagate raw Win32 return values through ZIP and 7z.
+        if matches!(status, abi::FALSE | abi::INVALID_DATA | abi::HANDLE_EOF) {
             return Err(EngineError::status(
                 EngineErrorKind::Corrupt,
                 EXTRACT_ITEMS,
@@ -606,11 +614,7 @@ impl Archive<'_> {
             );
         }
         if let Some((index_type, index, result)) = report.archive_error {
-            let kind = match result {
-                ItemResult::WrongPassword => EngineErrorKind::WrongPassword,
-                ItemResult::UnsupportedMethod => EngineErrorKind::Unsupported,
-                _ => EngineErrorKind::Corrupt,
-            };
+            let kind = result.failure_kind();
             return Err(EngineError::new(kind, EXTRACT_ITEMS).with_detail(tr!(
                 "engine-archive-item-result",
                 result = result,
@@ -683,7 +687,7 @@ fn check(status: HResult, operation_message: &'static str) -> Result<(), EngineE
             operation_message,
             status,
         )),
-        abi::NO_INTERFACE => Err(EngineError::status(
+        abi::NO_INTERFACE | abi::NOT_IMPLEMENTED => Err(EngineError::status(
             EngineErrorKind::Unsupported,
             operation_message,
             status,
