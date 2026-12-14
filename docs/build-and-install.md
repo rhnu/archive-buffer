@@ -32,11 +32,11 @@ dotnet build .\packaging\archive-buffer.wixproj -c Release -p:AcceptEula=wix7
 
 安装后打开新终端，运行 `abuf --version` 即可查看版本。通过 Windows 的“已安装的应用”卸载时，安装器会移除它添加的 PATH 项。[安装向导](../packaging/UI.wxs)
 
-静默安装示例使用版本 `0.1.0`，请按手中的 MSI 文件名替换。第一条命令安装给当前用户，第二条供管理员在提升权限的终端中为所有用户安装。
+静默安装示例使用版本 `0.2.0`，请按手中的 MSI 文件名替换。第一条命令安装给当前用户，第二条供管理员在提升权限的终端中为所有用户安装。
 
 ```powershell
-msiexec /i abuf-0.1.0-x64.msi /qn /norestart
-msiexec /i abuf-0.1.0-x64.msi ALLUSERS=1 /qn /norestart
+msiexec /i abuf-0.2.0-x64.msi /qn /norestart
+msiexec /i abuf-0.2.0-x64.msi ALLUSERS=1 /qn /norestart
 ```
 
 两种方式都可追加 `ADD_TO_PATH=0` 跳过 PATH 设置，或追加 `INSTALLFOLDER="D:\Tools\ABUF"` 指定安装目录。
