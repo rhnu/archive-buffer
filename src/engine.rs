@@ -15,6 +15,7 @@ use std::sync::Arc;
 use abi::{ArchiveVTable, ComPtr, HResult, Property, TextError};
 use callbacks::Fault;
 
+use crate::display::{Phase, Progress};
 use crate::i18n::tr;
 
 const CREATE_HANDLER: &str = "engine-operation-create-handler";
@@ -284,8 +285,13 @@ impl fmt::Display for ItemResult {
 }
 
 pub(crate) trait ExtractOutput: Send {
-    /// Return false to decline the item. Accepted items receive a finish event unless extraction aborts.
-    fn start(&mut self, index: u32) -> io::Result<bool>;
+    /// Outputs that count their own writes can opt out of the per-call decoder meter.
+    fn decoder_progress(&self) -> Option<Progress> {
+        Some(Progress::new(Phase::Decode))
+    }
+
+    /// Start a selected item and return its archive path for progress reporting.
+    fn start(&mut self, index: u32) -> io::Result<&str>;
     fn write(&mut self, data: &[u8]) -> io::Result<usize>;
     fn finish(&mut self, index: u32, result: ItemResult) -> io::Result<()>;
 }
@@ -493,6 +499,8 @@ impl Archive<'_> {
     }
 
     pub(crate) fn entries(&self) -> Result<Vec<Entry>, EngineError> {
+        let mut progress = Progress::new(Phase::List);
+        progress.total(Some(u64::from(self.item_count)), None);
         let mut entries = Vec::new();
         entries
             .try_reserve_exact(self.item_count as usize)
@@ -520,6 +528,7 @@ impl Archive<'_> {
                 encrypted,
                 is_link,
             });
+            progress.completed(Some(u64::from(index) + 1), None);
         }
         Ok(entries)
     }

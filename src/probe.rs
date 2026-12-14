@@ -5,6 +5,7 @@ use std::io;
 use crc32fast::{Hasher, hash as crc32};
 use memchr::{memchr3_iter, memmem};
 
+use crate::display::{Phase, Progress};
 use crate::engine::Format;
 use crate::source::Source;
 
@@ -110,6 +111,8 @@ pub(crate) fn visit<T>(
         return Ok(Some(result));
     }
 
+    let mut progress = Progress::new(Phase::Scan);
+    progress.total(None, Some(source.length()));
     let mut offset = 0;
     let mut carry = 0;
     let mut zip64_end = None;
@@ -155,6 +158,7 @@ pub(crate) fn visit<T>(
         buffer.copy_within(starts..total, 0);
         carry = total - starts;
         offset += starts as u64;
+        progress.completed(None, Some(offset));
     }
     if let Some(candidate) = first_zip_local
         && tail_candidate.is_none_or(|tail| tail.offset != candidate.offset)

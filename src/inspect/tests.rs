@@ -15,7 +15,7 @@ fn entry(index: u32, size: usize) -> Entry {
 }
 
 fn deliver(output: &mut impl ExtractOutput, index: u32, bytes: &[u8]) {
-    assert!(output.start(index).unwrap());
+    output.start(index).unwrap();
     assert_eq!(output.write(bytes).unwrap(), bytes.len());
     output.finish(index, ItemResult::Ok).unwrap();
 }

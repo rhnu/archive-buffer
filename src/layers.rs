@@ -251,7 +251,7 @@ fn classify<'e>(
         match volumes::renamed_order(&surveys)? {
             volumes::RenamedOrder::None => return Ok(Decision::End(cached)),
             volumes::RenamedOrder::NeedsOrder => {
-                let Some(order) = terminal::volume_order(&files)? else {
+                let Some(order) = display::suspend(|| terminal::volume_order(&files))? else {
                     return Ok(Decision::End(cached));
                 };
                 order

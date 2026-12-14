@@ -24,6 +24,18 @@ The files appear in `photos.7z.unpacked` beside the archive. If an output file a
 
 For a split archive with standard filenames, keep the volumes together and pass the first one. If an archive needs a password, you can enter it at the prompt. Run `abuf --help` for all options.
 
+## Progress and logs
+
+In a terminal, `abuf` lists each archive layer and updates progress in place. Percentages apply to the current stage. When the total is unknown, a spinner shows activity alongside the elapsed time. The final summary includes file counts, the destination, elapsed time, and peak memory.
+
+The default `--display auto` selects plain logs when stderr is redirected, in CI, or in a limited terminal. Scripts and AI tools running in a pseudo-terminal can request plain logs explicitly.
+
+```powershell
+abuf "photos.7z" --display plain 2> abuf.log
+```
+
+Use `--display progress` to request human-readable output. Set `NO_COLOR` to disable colors while keeping the progress bar in a terminal.
+
 [Extraction and memory use (中文)](docs/extraction.md) · [Building and installing (中文)](docs/build-and-install.md)
 
 ## License

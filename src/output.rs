@@ -11,6 +11,7 @@ use anyhow::{Context, Result};
 
 use crate::budget::Budget;
 use crate::capture::{check_item, check_size, decoded_end};
+use crate::display::{Phase, Progress};
 use crate::engine::{Engine, Entry, ExtractOutput, ItemResult, resource_error};
 use crate::i18n::tr;
 use crate::layers::Terminal;
@@ -40,7 +41,9 @@ pub(crate) fn extract<'e>(
         entries,
         mut cached,
     } = terminal;
-    let file_count = entries.iter().filter(|entry| !entry.is_dir).count();
+    let mut files = entries.iter().filter(|entry| !entry.is_dir);
+    let file_count = files.clone().count();
+    let total_bytes = files.try_fold(0u64, |sum, entry| sum.checked_add(entry.size?));
     if cached.len() == file_count {
         layer.archive = None;
     }
@@ -55,11 +58,14 @@ pub(crate) fn extract<'e>(
     let layer = (cached.len() < file_count).then_some(layer);
     let root = Destination::open(dest)
         .with_context(|| tr!("output-open-directory", path = dest.display()))?;
+    let mut progress = Progress::new(Phase::Write);
+    progress.total(Some(file_count as u64), total_bytes);
     let mut output = Output {
         entries: &entries,
         root,
         plan,
         stats: OutputStats::default(),
+        progress,
         active: None,
     };
     let result = (|| -> Result<()> {
@@ -187,6 +193,7 @@ struct Output<'a> {
     root: Destination,
     plan: Plan<'a>,
     stats: OutputStats,
+    progress: Progress,
     active: Option<ActiveFile>,
 }
 
@@ -269,13 +276,8 @@ impl Output<'_> {
     fn write_cached(&mut self, cached: BTreeMap<u32, Source>) -> Result<()> {
         for (index, source) in cached {
             self.start(index)?;
-            let active = self
-                .active
-                .as_mut()
-                .unwrap_or_else(|| panic!("{}", tr!("output-cached-file-no-handle")));
-            match io::copy(&mut source.open_cursor(), &mut active.pending.file) {
-                Ok(count) => active.actual = count,
-                Err(error) => return self.finish_attempt(Err(error.into())),
+            if let Err(error) = io::copy(&mut source.open_cursor(), self) {
+                return self.finish_attempt(Err(error.into()));
             }
             self.finish(index, ItemResult::Ok)?;
         }
@@ -283,6 +285,9 @@ impl Output<'_> {
     }
 
     fn finish_attempt(&mut self, result: Result<()>) -> Result<()> {
+        // A failed password attempt discards its partial file. Only verified files survive.
+        self.progress
+            .completed(Some(self.stats.files), Some(self.stats.bytes));
         let Some(active) = self.active.take() else {
             return result;
         };
@@ -298,8 +303,29 @@ impl Output<'_> {
     }
 }
 
+/// Send cached data through the same byte accounting as data delivered by the DLL.
+impl Write for Output<'_> {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        ExtractOutput::write(self, bytes)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.active
+            .as_mut()
+            .ok_or_else(|| io::Error::other(tr!("output-no-current-entry")))?
+            .pending
+            .file
+            .flush()
+    }
+}
+
 impl ExtractOutput for Output<'_> {
-    fn start(&mut self, index: u32) -> io::Result<bool> {
+    fn decoder_progress(&self) -> Option<Progress> {
+        // Native totals can include solid-block predecessors and exclude cached files.
+        None
+    }
+
+    fn start(&mut self, index: u32) -> io::Result<&str> {
         let target = self.target(index)?;
         let path = &self.entries[index as usize].path;
         if target.complete {
@@ -310,12 +336,13 @@ impl ExtractOutput for Output<'_> {
         }
         let pending = PendingFile::create(self.directory(target.parent), target.name)
             .map_err(|error| file_error(path, FileAction::Create, error, None))?;
+        self.progress.set_name(path);
         self.active = Some(ActiveFile {
             index,
             pending,
             actual: 0,
         });
-        Ok(true)
+        Ok(path)
     }
 
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
@@ -326,6 +353,10 @@ impl ExtractOutput for Output<'_> {
         let end = decoded_end(active.actual, bytes)?;
         active.pending.file.write_all(bytes)?;
         active.actual = end;
+        self.progress.completed(
+            Some(self.stats.files),
+            Some(self.stats.bytes.saturating_add(end)),
+        );
         Ok(bytes.len())
     }
 
@@ -348,6 +379,7 @@ impl ExtractOutput for Output<'_> {
                 active.pending.keep();
                 self.stats.files += 1;
                 self.stats.bytes = total;
+                self.progress.completed(Some(self.stats.files), Some(total));
                 self.plan.targets[index as usize]
                     .as_mut()
                     .unwrap_or_else(|| panic!("{}", tr!("output-target-not-prepared")))

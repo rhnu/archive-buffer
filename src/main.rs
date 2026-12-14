@@ -29,7 +29,7 @@ use i18n::tr;
 fn main() -> ExitCode {
     let args = cli::Args::parse_i18n_or_exit();
     display::init(args.display);
-    match run(args) {
+    match display::monitor(|| run(args)) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             display::failed(&error);

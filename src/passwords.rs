@@ -73,18 +73,19 @@ impl Passwords {
                     if let Some(p) = known.next() {
                         password = Some(p.clone());
                     } else {
-                        if password.is_some() {
-                            display::warning(&tr!(
-                                "password-retry",
-                                layer = depth,
-                                name = display::single_line(name),
-                                error = format_args!("{error:#}")
-                            ));
-                        }
-                        password =
-                            Some(terminal::password(depth, name).map_err(|input_error| {
+                        password = Some(display::suspend(|| {
+                            if password.is_some() {
+                                display::warning(&tr!(
+                                    "password-retry",
+                                    layer = depth,
+                                    name = display::single_line(name),
+                                    error = format_args!("{error:#}")
+                                ));
+                            }
+                            terminal::password(depth, name).map_err(|input_error| {
                                 error.context(PasswordReadError(input_error))
-                            })?);
+                            })
+                        })?);
                     }
                 }
                 Err(error) => return Err(error),

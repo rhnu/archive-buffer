@@ -1,6 +1,6 @@
-use crate::{display, i18n::tr};
-use indicatif::HumanBytes;
 use std::io::{self, IsTerminal, Write};
+
+use crate::{display, i18n::tr};
 
 /// Read one answer from standard input; redirected input is also usable by scripts.
 pub(crate) fn answer(prompt: &str) -> io::Result<String> {
@@ -38,13 +38,14 @@ pub(crate) fn password(layer: usize, name: &str) -> io::Result<String> {
         answer(&prompt)
     }
 }
+
 /// Resolve ambiguous inner slices by index without exporting them to disk.
 pub(crate) fn volume_order(files: &[&crate::engine::Entry]) -> io::Result<Option<Vec<usize>>> {
     eprintln!("{}", tr!("volume-order-instructions"));
     for (index, entry) in files.iter().enumerate() {
         let size = entry
             .size
-            .map_or_else(|| "?".to_owned(), |n| HumanBytes(n).to_string());
+            .map_or_else(|| "?".to_owned(), display::volume_size);
         eprintln!(
             "  {}",
             tr!(

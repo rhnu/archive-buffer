@@ -7,6 +7,7 @@ use tracing::debug;
 
 use crate::budget::Budget;
 use crate::capture::{Capture, check_item, check_size, decoded_end, regular_entry};
+use crate::display::{Phase, Progress};
 use crate::engine::{Archive, EngineErrorKind, Entry, ExtractOutput, ItemResult, resource_error};
 use crate::i18n::tr;
 use crate::probe::{Candidate, Survey};
@@ -125,7 +126,7 @@ pub(crate) fn survey_group(
         .iter()
         .all(|index| cached.contains_key(index))
     {
-        return survey_cached_group(indices_in_volume_order, cached);
+        return survey_cached_group(indices_in_volume_order, cached, length);
     }
     if indices_in_volume_order
         .windows(2)
@@ -133,7 +134,7 @@ pub(crate) fn survey_group(
         && length <= budget.available_growth()?
     {
         match capture(archive, entries, indices_in_volume_order, budget) {
-            Ok(files) => return survey_cached_group(indices_in_volume_order, &files),
+            Ok(files) => return survey_cached_group(indices_in_volume_order, &files, length),
             Err(error) if resource_error(&error) => {
                 debug!(?error, "{}", tr!("inspect-stream-volume-parts"));
             }
@@ -164,7 +165,11 @@ pub(crate) fn survey_group(
 fn survey_cached_group(
     indices: &[u32],
     cached: &BTreeMap<u32, Source>,
+    length: u64,
 ) -> Result<Option<Candidate>> {
+    let mut progress = Progress::new(Phase::Scan);
+    progress.total(None, Some(length));
+    let mut scanned = 0;
     let mut survey = Survey::new();
     let mut buffer = [0; 64 * 1024];
     for index in indices {
@@ -181,6 +186,8 @@ fn survey_cached_group(
                 break;
             }
             survey.feed(&buffer[..count]);
+            scanned += count as u64;
+            progress.completed(None, Some(scanned));
         }
     }
     Ok(survey.finish())
@@ -218,9 +225,11 @@ struct GroupSurvey<'a> {
 }
 
 impl ExtractOutput for GroupSurvey<'_> {
-    fn start(&mut self, index: u32) -> io::Result<bool> {
-        self.active = Some(ActiveItem::start(self.entries, &self.delivery, index)?);
-        Ok(true)
+    fn start(&mut self, index: u32) -> io::Result<&str> {
+        let item = ActiveItem::start(self.entries, &self.delivery, index)?;
+        let path = &item.entry.path;
+        self.active = Some(item);
+        Ok(path)
     }
 
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
@@ -377,8 +386,9 @@ impl<'a> SurveyOutput<'a> {
 }
 
 impl ExtractOutput for SurveyOutput<'_> {
-    fn start(&mut self, index: u32) -> io::Result<bool> {
+    fn start(&mut self, index: u32) -> io::Result<&str> {
         let item = ActiveItem::start(self.entries, &self.delivery, index)?;
+        let path = &item.entry.path;
         if let Some(cache) = &mut self.cache {
             cache.writer = Some(ChunkWriter::new(cache.budget, item.entry.size));
         }
@@ -386,7 +396,7 @@ impl ExtractOutput for SurveyOutput<'_> {
             item,
             survey: Survey::new(),
         });
-        Ok(true)
+        Ok(path)
     }
 
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {

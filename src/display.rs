@@ -1,5 +1,10 @@
 //! User-facing status and line-oriented diagnostics share stderr. Input stays independent.
 
+mod progress;
+#[cfg(test)]
+mod tests;
+pub(crate) use progress::{Phase, Progress, monitor, suspend};
+
 use std::borrow::Cow;
 use std::io::{self, IsTerminal};
 use std::path::Path;
@@ -7,7 +12,7 @@ use std::sync::OnceLock;
 use std::time::Duration;
 use std::{env, fmt};
 
-use console::{Color, style};
+use console::{Alignment, Color, pad_str, style};
 use indicatif::{HumanBytes, HumanCount};
 use tracing::{error, info, warn};
 
@@ -76,8 +81,17 @@ pub(crate) fn single_line(text: &str) -> Cow<'_, str> {
 }
 
 fn status(color: Color, label: &str, value: impl fmt::Display) {
+    let label = pad_str(label, 12, Alignment::Right, None);
     let label = style(label).for_stderr().fg(color).bold();
-    eprintln!("  {label}  {value}");
+    eprintln!("{label}  {value}");
+}
+
+pub(crate) fn volume_size(bytes: u64) -> String {
+    if mode() == Mode::Plain {
+        format!("{bytes} B")
+    } else {
+        HumanBytes(bytes).to_string()
+    }
 }
 
 pub(crate) fn started(input: &Path, limit: u64) {
@@ -88,7 +102,11 @@ pub(crate) fn started(input: &Path, limit: u64) {
             "extraction_started"
         );
     } else {
-        status(Color::Cyan, &tr!("extraction-started"), input.display());
+        status(
+            Color::Cyan,
+            &tr!("extraction-started"),
+            single_line(&input.to_string_lossy()),
+        );
         status(Color::Cyan, &tr!("display-limit"), HumanBytes(limit));
     }
 }
@@ -130,7 +148,7 @@ pub(crate) fn complete(layer: usize, destination: &Path, stats: &OutputStats) {
         status(
             Color::Green,
             &tr!("display-destination"),
-            destination.display(),
+            single_line(&destination.to_string_lossy()),
         );
     }
 }
@@ -154,7 +172,7 @@ pub(crate) fn warning(message: &str) {
     if mode() == Mode::Plain {
         warn!(reason = ?message, "input_retry");
     } else {
-        status(Color::Yellow, &tr!("display-warning"), message);
+        status(Color::Yellow, &tr!("display-warning"), single_line(message));
     }
 }
 

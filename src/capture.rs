@@ -116,7 +116,7 @@ impl<'a> Capture<'a> {
 }
 
 impl ExtractOutput for Capture<'_> {
-    fn start(&mut self, index: u32) -> io::Result<bool> {
+    fn start(&mut self, index: u32) -> io::Result<&str> {
         let entry = regular_entry(self.entries, index)?;
         let expected = self
             .range
@@ -127,7 +127,7 @@ impl ExtractOutput for Capture<'_> {
             writer: ChunkWriter::new(self.budget, expected),
             actual: 0,
         });
-        Ok(true)
+        Ok(&entry.path)
     }
 
     fn write(&mut self, data: &[u8]) -> io::Result<usize> {

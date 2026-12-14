@@ -7,7 +7,7 @@ fn project_help_uses_the_requested_language() {
     let english = load(&["en-US".parse().unwrap()]);
     let chinese = load(&["zh-Hans-CN".parse().unwrap()]);
 
-    for key in ["about", "input", "volume", "output"] {
+    for key in ["about", "input", "volume", "output", "display"] {
         assert!(english.has(key), "missing English help for {key}");
         assert_ne!(
             chinese.get(key),

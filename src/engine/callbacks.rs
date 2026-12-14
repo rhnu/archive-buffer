@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use super::abi::*;
 use super::{ExtractOutput, Input, ItemResult, ResolveVolume};
 
+use crate::display::{Phase, Progress};
 use crate::i18n::tr;
 
 #[derive(Default)]
@@ -283,8 +284,8 @@ struct PasswordVTable {
 
 static OPEN_VTABLE: OpenVTable = OpenVTable {
     unknown: UNKNOWN_VTABLE,
-    set_total: open_progress,
-    set_completed: open_progress,
+    set_total: open_total,
+    set_completed: open_completed,
 };
 
 static VOLUME_VTABLE: VolumeVTable = VolumeVTable {
@@ -320,6 +321,7 @@ struct OpenSession<'a> {
     password: Password<'a>,
     volumes: &'a mut ResolveVolume<'a>,
     last_missing: Option<String>,
+    progress: Progress,
 }
 
 type OpenOwner<'a> = Owner<OpenCallback<'a>, 3>;
@@ -327,6 +329,18 @@ type OpenOwner<'a> = Owner<OpenCallback<'a>, 3>;
 struct OpenCallback<'a> {
     session: Mutex<Option<OpenSession<'a>>>,
     fault: Arc<Fault>,
+}
+
+impl OpenCallback<'_> {
+    fn update_progress(&self, update: impl FnOnce(&mut Progress)) -> HResult {
+        self.fault.invoke(|| {
+            let mut session = lock(&self.session);
+            if let Some(session) = session.as_mut() {
+                update(&mut session.progress);
+            }
+            Ok(OK)
+        })
+    }
 }
 
 pub(super) struct OpenReport {
@@ -342,6 +356,8 @@ pub(super) fn with_open_callback<'a>(
     fault: Arc<Fault>,
     invoke: impl FnOnce(Raw) -> HResult,
 ) -> (HResult, OpenReport) {
+    let mut progress = Progress::new(Phase::Open);
+    progress.set_name(name);
     let callback = OpenOwner::allocate(
         OpenCallback {
             session: Mutex::new(Some(OpenSession {
@@ -353,6 +369,7 @@ pub(super) fn with_open_callback<'a>(
                 },
                 volumes,
                 last_missing: None,
+                progress,
             })),
             fault,
         },
@@ -378,12 +395,28 @@ pub(super) fn with_open_callback<'a>(
     )
 }
 
-unsafe extern "system" fn open_progress(
-    _interface: Raw,
-    _files: *const u64,
-    _bytes: *const u64,
+unsafe extern "system" fn open_total(
+    interface: Raw,
+    files: *const u64,
+    bytes: *const u64,
 ) -> HResult {
-    OK
+    let callback = unsafe { OpenOwner::state(interface) };
+    callback.update_progress(|progress| {
+        let (files, bytes) = unsafe { (files.as_ref().copied(), bytes.as_ref().copied()) };
+        progress.total(files, bytes);
+    })
+}
+
+unsafe extern "system" fn open_completed(
+    interface: Raw,
+    files: *const u64,
+    bytes: *const u64,
+) -> HResult {
+    let callback = unsafe { OpenOwner::state(interface) };
+    callback.update_progress(|progress| {
+        let (files, bytes) = unsafe { (files.as_ref().copied(), bytes.as_ref().copied()) };
+        progress.completed(files, bytes);
+    })
 }
 
 unsafe extern "system" fn volume_property(
@@ -510,6 +543,7 @@ struct ExtractSession<'a> {
     active: Option<ActiveItem>,
     seen_items: usize,
     archive_error: Option<(u32, u32, ItemResult)>,
+    progress: Option<Progress>,
 }
 
 type ExtractOwner<'a> = Owner<ExtractCallback<'a>, 4>;
@@ -517,6 +551,21 @@ type ExtractOwner<'a> = Owner<ExtractCallback<'a>, 4>;
 struct ExtractCallback<'a> {
     session: Mutex<Option<ExtractSession<'a>>>,
     fault: Arc<Fault>,
+}
+
+impl ExtractCallback<'_> {
+    fn update_progress(&self, update: impl FnOnce(&mut Progress)) -> HResult {
+        self.fault.invoke(|| {
+            let mut session = lock(&self.session);
+            if let Some(progress) = session
+                .as_mut()
+                .and_then(|session| session.progress.as_mut())
+            {
+                update(progress);
+            }
+            Ok(OK)
+        })
+    }
 }
 
 pub(super) struct ExtractReport {
@@ -533,6 +582,7 @@ pub(super) fn with_extract_callback(
     fault: Arc<Fault>,
     invoke: impl FnOnce(Raw) -> HResult,
 ) -> (HResult, ExtractReport) {
+    let progress = output.decoder_progress();
     let callback = ExtractOwner::allocate(
         ExtractCallback {
             session: Mutex::new(Some(ExtractSession {
@@ -545,6 +595,7 @@ pub(super) fn with_extract_callback(
                 active: None,
                 seen_items: 0,
                 archive_error: None,
+                progress,
             })),
             fault,
         },
@@ -571,12 +622,17 @@ pub(super) fn with_extract_callback(
     )
 }
 
-unsafe extern "system" fn extract_total(_interface: Raw, _total: u64) -> HResult {
-    OK
+unsafe extern "system" fn extract_total(interface: Raw, total: u64) -> HResult {
+    let callback = unsafe { ExtractOwner::state(interface) };
+    callback.update_progress(|progress| progress.total(None, Some(total)))
 }
 
-unsafe extern "system" fn extract_completed(_interface: Raw, _completed: *const u64) -> HResult {
-    OK
+unsafe extern "system" fn extract_completed(interface: Raw, completed: *const u64) -> HResult {
+    let callback = unsafe { ExtractOwner::state(interface) };
+    callback.update_progress(|progress| {
+        let completed = unsafe { completed.as_ref().copied() };
+        progress.completed(None, completed);
+    })
 }
 
 unsafe extern "system" fn extract_prepare(_interface: Raw, _mode: i32) -> HResult {
@@ -609,12 +665,14 @@ unsafe extern "system" fn extract_stream(
         }
         if session.indices.binary_search(&index).is_ok() {
             session.seen_items += 1;
-            if session.output.start(index)? {
-                let writes = mode == EXTRACT;
-                session.active = Some(ActiveItem { index, writes });
-                if writes {
-                    return Ok(unsafe { query(interface, &SEQUENTIAL_OUT, out) });
-                }
+            let name = session.output.start(index)?;
+            if let Some(progress) = &mut session.progress {
+                progress.set_name(name);
+            }
+            let writes = mode == EXTRACT;
+            session.active = Some(ActiveItem { index, writes });
+            if writes {
+                return Ok(unsafe { query(interface, &SEQUENTIAL_OUT, out) });
             }
         }
         Ok(OK)
